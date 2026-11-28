@@ -1,6 +1,6 @@
 """
-Page d'essai (Rôle 3), étape 3 : feeders, courbe de charge face au seuil de 92 %,
-puis liste des anomalies, lues via GraphQL avec le login JWT du Rôle 2.
+Page d'essai (Rôle 3), étape 4 : carte des 4 gouvernorats, feeders, courbe de charge
+face au seuil de 92 % et liste des anomalies, lus via GraphQL avec le login JWT du Rôle 2.
 Ce n'est pas encore le dashboard final.
 
 Lancement, depuis la racine du projet :
@@ -21,6 +21,20 @@ BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 USERNAME = os.getenv("DASHBOARD_USER", "auditeur_tozeur")
 PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
 THRESHOLD_PCT = 92.0  # seuil de surcharge d'un feeder
+
+# Chefs-lieux des 4 gouvernorats (coordonnées approximatives, pour la carte)
+GOVERNORATES = {
+    "TOZEUR": ("Tozeur", 33.9197, 8.1335),
+    "KEBILI": ("Kébili", 33.7044, 8.9690),
+    "TATAOUINE": ("Tataouine", 32.9297, 10.4518),
+    "SFAX": ("Sfax", 34.7406, 10.7603),
+}
+COLORS = {
+    "Surcharge": "#d62728",
+    "Normal": "#2ca02c",
+    "Pas de données": "#bdbdbd",
+    "Accès non autorisé": "#7f7f7f",
+}
 
 st.set_page_config(page_title="SolarSouk-STEG : essai GraphQL", layout="wide")
 st.title("Essai : Streamlit lit GraphQL")
@@ -56,18 +70,77 @@ def graphql(query: str, token: str) -> dict:
     return payload["data"]
 
 
+@st.cache_data(ttl=120)
+def feeder_peak(feeder_id: int, token: str):
+    """Pic de charge (en % de la capacité) d'un feeder, ou None s'il n'y a pas de données."""
+    g = graphql(
+        "{ feederLoadGraph(feederId: " + str(feeder_id) + ") "
+        "{ points { percentageCapacity } } }",
+        token,
+    )["feederLoadGraph"]
+    if not g or not g["points"]:
+        return None
+    return max(p["percentageCapacity"] for p in g["points"])
+
+
 try:
     token = get_token(USERNAME, PASSWORD)
     st.success(f"Connecté en tant que {USERNAME}")
 
-    # ------------------------------------------------------------------
-    # Panneau 1 : feeders visibles
-    # ------------------------------------------------------------------
     data = graphql(
         "{ feeders { id name governorate capacityKw nodes { nodeCode } } }", token
     )
     feeders = data["feeders"]
 
+    # ------------------------------------------------------------------
+    # Panneau 0 : carte des 4 gouvernorats
+    # ------------------------------------------------------------------
+    st.subheader("Carte des gouvernorats")
+    visible_govs = {f["governorate"] for f in feeders}
+    peak_by_gov: dict = {}
+    for f in feeders:
+        p = feeder_peak(int(f["id"]), token)
+        if p is not None:
+            gov = f["governorate"]
+            peak_by_gov[gov] = max(peak_by_gov.get(gov, p), p)
+
+    map_rows = []
+    for code, (label, lat, lon) in GOVERNORATES.items():
+        if code in peak_by_gov:
+            peak = peak_by_gov[code]
+            status = "Surcharge" if peak > THRESHOLD_PCT else "Normal"
+            peak_txt = f"{peak:.1f} %"
+        elif code in visible_govs:
+            status, peak_txt = "Pas de données", "-"
+        else:
+            status, peak_txt = "Accès non autorisé", "-"
+        map_rows.append(
+            {
+                "Gouvernorat": label,
+                "Statut": status,
+                "Pic de charge": peak_txt,
+                "lat": lat,
+                "lon": lon,
+                "color": COLORS[status],
+                "size": 30000,
+            }
+        )
+    map_df = pd.DataFrame(map_rows)
+
+    map_col, table_col = st.columns([2, 1])
+    with map_col:
+        st.map(map_df, latitude="lat", longitude="lon", color="color", size="size")
+    with table_col:
+        st.dataframe(map_df[["Gouvernorat", "Statut", "Pic de charge"]])
+    st.caption(
+        "Rouge : un feeder dépasse 92 % de sa capacité. Vert : sous le seuil. "
+        "Gris : pas de données ou gouvernorat non accessible avec ce rôle. "
+        "Coordonnées approximatives des chefs-lieux."
+    )
+
+    # ------------------------------------------------------------------
+    # Panneau 1 : feeders visibles
+    # ------------------------------------------------------------------
     st.subheader("Feeders visibles pour cet utilisateur")
     st.dataframe(
         [
