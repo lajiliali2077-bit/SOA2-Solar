@@ -12,3 +12,7 @@
 - Trois panneaux : feeders visibles, courbe de charge (en % de la capacité, seuil à 92 %, heures en UTC) et liste des anomalies filtrable par sévérité.
 - Sur les données de démo : Feeder-TOZ-01 atteint 98,8 % de sa capacité, avec 42 mesures au-dessus de 92 %.
 - Configuration : DASHBOARD_PASSWORD (obligatoire), DASHBOARD_USER et API_BASE_URL (facultatives) dans le fichier .env, jamais dans le dépôt.
+
+## Tests et carte
+- 16 tests automatiques (backend/tunisovereign_core/test_graphql.py) vérifient le filtrage par rôle, la courbe de charge, les anomalies, le plafond des listes, l'absence du champ de vérité terrain et l'exemption CSRF. Chaque test crée ses données dans une base temporaire : les données de démo ne sont pas modifiées.
+- Le dashboard affiche une carte des 4 gouvernorats : rouge si un feeder dépasse 92 %, vert sinon, gris si le gouvernorat n'est pas accessible avec le rôle connecté (démonstration visible du filtrage par rôle).
