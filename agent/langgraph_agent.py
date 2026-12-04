@@ -1,37 +1,294 @@
 """
-Agent LangGraph du Rôle 4 : point d'entrée `run_agent`.
+Agent LangGraph du Rôle 4 : point d'entrée `run_agent(anomaly_id) -> int` (contrat 2.5).
 
-STUB (incrément 2) : respecte le contrat `run_agent(anomaly_id) -> int` pour débloquer
-agent_trigger.py (Ali) et le serveur gRPC. Il crée l'exécution liée à l'anomalie
-(statut RUNNING), puis la termine (COMPLETED) sans rien décider. La vraie version
-(graphe LangGraph : prévision -> optimisation -> vérification -> preuve ZK) remplacera
-le corps de `run_agent` sans changer sa signature.
+Graphe (StateGraph) :
 
-Important : l'exécution est liée à l'anomalie (champ `anomaly`). Sans ce lien,
-agent_trigger.py relancerait l'agent en boucle sur le même incident.
+    charger l'anomalie -> prévoir (Rôle 1) -> optimiser les pompes (Rôle 4) -> vérifier <= 92 %
+             ^                                                                    |
+             +---- réessayer avec un horizon plus long (3 tentatives au maximum) <-+ non faisable
+                                                                                  | faisable
+    preuve d'origine verte ZK (Rôle 5) -> règlement on-chain (Rôle 5) -> COMPLETED
+    après 3 échecs, ou preuve impossible -> ESCALATED (vers l'auditeur)
+
+Le graphe ne touche pas la base : les accès (lire l'anomalie, lire le quota) et les fonctions des
+coéquipiers lui sont passés dans `tools`. On peut donc le tester sans base (test_langgraph_agent.py).
+`run_agent` crée l'AgentLoopExecution liée à l'anomalie (RUNNING), exécute le graphe, puis
+enregistre le résultat : statut, retry_count, outils et skills utilisés, confiance, recommandation,
+plannings de pompes (PumpSchedule, PROPOSED) et reçu on-chain (OnChainZKReceipt).
+
+Choix validés avec l'équipe (étape 4, voir docs/notes_role4.md) :
+  - green_kwh = énergie de pompage déplacée vers le solaire (puissance x durée) ; quota_kwh =
+    plafond quotidien de la coopérative du nœud (daily_quota_limit).
+  - Une seule preuve par exécution (un reçu par exécution) : nœud de l'anomalie s'il est planifié,
+    sinon la pompe la plus puissante.
+  - NetMeteringSettlement et CarbonCredit ne sont pas écrits ici (répartition entre rôles à valider).
+  - Étape 4 : les fonctions sont appelées directement ; le client MCP viendra à l'étape 5.
 """
+import importlib
+import hashlib
+import sys
 import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, TypedDict
 
-IS_STUB = True
+from langgraph.graph import END, START, StateGraph
+
+IS_STUB = False
+PEAK_LIMIT_PCT = 92.0
+HORIZONS_HOURS = (24, 36, 48)          # une tentative par horizon : 3 tentatives au maximum
+MAX_ATTEMPTS = len(HORIZONS_HOURS)
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))
 
 
-def run_agent(anomaly_id: int) -> int:
+class AgentState(TypedDict, total=False):
+    anomaly_id: int
+    feeder_id: int
+    node_code: str            # nœud de l'anomalie (None pour une surcharge de feeder)
+    attempt: int              # 0, 1, 2
+    forecast: dict
+    plan: dict
+    proof: dict
+    receipt: dict
+    proof_target: dict        # {"node_code", "green_kwh", "quota_kwh", "period_start", "period_end"}
+    tools_invoked: list       # [{"tool", "mode", "stub"}]
+    skills: list
+    status: str               # COMPLETED / ESCALATED
+    recommendation: str
+
+
+# ---------------------------------------------------------------------------
+# Les noeuds du graphe
+# ---------------------------------------------------------------------------
+def build_graph(tools: dict):
+    """Construit le graphe. `tools` : load_anomaly, node_quota, forecast_peak_load,
+    optimize_pump_schedule, prove_green_origin, settle_on_chain (fonctions)."""
+
+    def call(state, name, *args):
+        result = tools[name](*args)
+        stub = bool(isinstance(result, dict) and result.get("stub"))
+        state["tools_invoked"] = state.get("tools_invoked", []) + [{"tool": name, "mode": "direct", "stub": stub}]
+        return result
+
+    def load_anomaly(state):
+        info = tools["load_anomaly"](state["anomaly_id"])
+        return {"feeder_id": info["feeder_id"], "node_code": info.get("node_code"),
+                "attempt": 0, "tools_invoked": [], "skills": []}
+
+    def forecast(state):
+        horizon = HORIZONS_HOURS[state["attempt"]]
+        result = call(state, "forecast_peak_load", state["feeder_id"], horizon)
+        return {"forecast": result, "tools_invoked": state["tools_invoked"],
+                "skills": state["skills"] + ["IrradianceAndLoadForecasterSkill"]}
+
+    def optimize(state):
+        result = call(state, "optimize_pump_schedule", state["feeder_id"], state["forecast"])
+        return {"plan": result, "tools_invoked": state["tools_invoked"],
+                "skills": state["skills"] + ["PumpPeakShavingOptimizerSkill"]}
+
+    def route_after_check(state):
+        plan = state["plan"]
+        if plan["feasible"]:
+            return "prove" if plan["schedules"] else "nothing_to_do"
+        return "retry" if state["attempt"] + 1 < MAX_ATTEMPTS else "escalate"
+
+    def retry(state):
+        return {"attempt": state["attempt"] + 1}
+
+    def prove(state):
+        plan, schedules = state["plan"], state["plan"]["schedules"]
+        target = next((s for s in schedules if s["node_code"] == state.get("node_code")), None)
+        target = target or max(schedules, key=lambda s: (s["planned_kw"], s["node_code"]))
+        hours = (datetime.fromisoformat(target["end"]) - datetime.fromisoformat(target["start"])).total_seconds() / 3600
+        proof_target = {
+            "node_code": target["node_code"],
+            "green_kwh": round(target["planned_kw"] * hours, 3),
+            "quota_kwh": float(tools["node_quota"](target["node_code"])),
+            "period_start": target["start"],
+            "period_end": target["end"],
+        }
+        update = {"proof_target": proof_target,
+                  "skills": state["skills"] + ["ZKGreenEnergyOriginProverSkill"]}
+        if proof_target["green_kwh"] > proof_target["quota_kwh"]:
+            return update  # pas de preuve possible : route_after_prove escalade
+        proof = call(state, "prove_green_origin", proof_target["node_code"], proof_target["period_start"],
+                     proof_target["period_end"], proof_target["green_kwh"], proof_target["quota_kwh"])
+        return {**update, "proof": proof, "tools_invoked": state["tools_invoked"]}
+
+    def route_after_prove(state):
+        return "settle" if state.get("proof") else "escalate"
+
+    def settle(state):
+        proof = state["proof"]
+        receipt = call(state, "settle_on_chain", proof["commitment_hash"], proof["public_inputs"])
+        plan = state["plan"]
+        return {"receipt": receipt, "tools_invoked": state["tools_invoked"], "status": "COMPLETED",
+                "recommendation": (
+                    f"Décaler {len(plan['schedules'])} pompe(s) dans la fenêtre solaire : pointe prévue "
+                    f"{plan['peak_pct_before']} % -> {plan['peak_pct_after']} % (seuil {PEAK_LIMIT_PCT} %). "
+                    + "; ".join(f"{s['node_code']} {s['start'][11:16]}-{s['end'][11:16]} UTC ({s['planned_kw']} kW)"
+                                for s in plan["schedules"])
+                    + f". Origine verte prouvée pour {state['proof_target']['node_code']}, "
+                      f"transaction {receipt['tx_hash'][:12]}… sur {receipt['network_name']}.")}
+
+    def nothing_to_do(state):
+        return {"status": "COMPLETED",
+                "recommendation": f"Aucune surcharge prévue (pointe {state['plan']['peak_pct_before']} % "
+                                  f"<= {PEAK_LIMIT_PCT} %) : aucune pompe à décaler."}
+
+    def escalate(state):
+        plan = state.get("plan") or {}
+        if state.get("proof_target") and not state.get("proof"):
+            reason = (f"énergie déplacée ({state['proof_target']['green_kwh']} kWh) supérieure au quota "
+                      f"({state['proof_target']['quota_kwh']} kWh) : preuve d'origine verte impossible")
+        else:
+            reason = (f"aucun planning ne ramène la pointe sous {PEAK_LIMIT_PCT} % après {state['attempt'] + 1} "
+                      f"tentative(s) (meilleur résultat : {plan.get('peak_pct_after')} %)")
+        return {"status": "ESCALATED", "recommendation": f"Escalade vers l'auditeur : {reason}."}
+
+    graph = StateGraph(AgentState)
+    for name, fn in [("load_anomaly", load_anomaly), ("forecast", forecast), ("optimize", optimize),
+                     ("retry", retry), ("prove", prove), ("settle", settle),
+                     ("nothing_to_do", nothing_to_do), ("escalate", escalate)]:
+        graph.add_node(name, fn)
+    graph.add_edge(START, "load_anomaly")
+    graph.add_edge("load_anomaly", "forecast")
+    graph.add_edge("forecast", "optimize")
+    graph.add_conditional_edges("optimize", route_after_check,
+                                {"prove": "prove", "nothing_to_do": "nothing_to_do",
+                                 "retry": "retry", "escalate": "escalate"})
+    graph.add_edge("retry", "forecast")
+    graph.add_conditional_edges("prove", route_after_prove, {"settle": "settle", "escalate": "escalate"})
+    for name in ("settle", "nothing_to_do", "escalate"):
+        graph.add_edge(name, END)
+    return graph.compile()
+
+
+def confidence(state: dict) -> float:
+    """Score lisible : 0,9 si tout est réel et réussi du premier coup, -0,1 par nouvelle tentative,
+    -0,2 si une fonction de secours (stub) a servi ; 0,2 pour une escalade."""
+    if state.get("status") != "COMPLETED":
+        return 0.2
+    score = 0.9 - 0.1 * state.get("attempt", 0)
+    if any(t["stub"] for t in state.get("tools_invoked", [])):
+        score -= 0.2
+    return round(max(0.0, min(1.0, score)), 2)
+
+
+# ---------------------------------------------------------------------------
+# Accès aux fonctions des coéquipiers et à la base
+# ---------------------------------------------------------------------------
+def _stub_prove(node_code, period_start, period_end, green_kwh, quota_kwh):
+    """Secours si le Rôle 5 n'est pas encore sur la branche (même comportement que son stub)."""
+    digest = hashlib.sha256(f"stub|{node_code}|{period_start}|{period_end}|{green_kwh}".encode()).hexdigest()
+    return {"commitment_hash": "0x" + digest,
+            "public_inputs": {"node_code": node_code, "period_start": period_start,
+                              "period_end": period_end, "quota_kwh": quota_kwh, "bound_ok": True},
+            "stub": True}
+
+
+def _stub_settle(commitment_hash, public_inputs):
+    return {"tx_hash": "0x" + hashlib.sha256(f"stub-tx|{commitment_hash}".encode()).hexdigest(),
+            "block_number": 0, "network_name": "STUB-no-chain", "is_verified": False, "stub": True}
+
+
+def _function(module: str, name: str, fallback: Callable = None) -> Callable:
+    try:
+        return getattr(importlib.import_module(module), name)
+    except (ImportError, AttributeError):
+        if fallback is None:
+            raise
+        return fallback
+
+
+def _load_anomaly(anomaly_id: int) -> dict:
+    from tunisovereign_core.models import AnomalyAndForecastEvent
+
+    event = AnomalyAndForecastEvent.objects.select_related("node").get(pk=anomaly_id)
+    feeder_id = event.feeder_id or (event.node.feeder_id if event.node else None)
+    return {"feeder_id": feeder_id, "node_code": event.node.node_code if event.node else None}
+
+
+def _node_quota(node_code: str) -> float:
+    from tunisovereign_core.models import ResourceNodePlot
+
+    return ResourceNodePlot.objects.select_related("coop").get(node_code=node_code).coop.daily_quota_limit
+
+
+def default_tools() -> dict:
+    return {
+        "load_anomaly": _load_anomaly,
+        "node_quota": _node_quota,
+        "forecast_peak_load": _function("agent.skills.irradiance_forecaster", "forecast_peak_load"),
+        "optimize_pump_schedule": _function("agent.skills.pump_optimizer", "optimize_pump_schedule"),
+        "prove_green_origin": _function("agent.skills.zk_origin_prover", "prove_green_origin", _stub_prove),
+        "settle_on_chain": _function("contracts.web3_zk_client", "settle_on_chain", _stub_settle),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Point d'entrée du contrat
+# ---------------------------------------------------------------------------
+def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
     """Lance l'agent sur une anomalie et renvoie l'id de l'AgentLoopExecution."""
-    # Imports tardifs : Django doit être prêt (même convention que pump_optimizer.py).
-    from tunisovereign_core.models import AgentLoopExecution, AnomalyAndForecastEvent
+    from django.db import transaction
+    from tunisovereign_core.models import (AgentLoopExecution, AnomalyAndForecastEvent, OnChainZKReceipt,
+                                           PumpSchedule, ResourceNodePlot)
 
     if not AnomalyAndForecastEvent.objects.filter(pk=anomaly_id).exists():
         raise ValueError(f"Anomalie introuvable : {anomaly_id}")
 
     execution = AgentLoopExecution.objects.create(
         thread_id=f"anomaly-{anomaly_id}-{uuid.uuid4().hex[:8]}",   # <= 64 caractères
-        trigger_source="agent_trigger",
+        trigger_source=trigger_source,
         anomaly_id=anomaly_id,
         status="RUNNING",
     )
+    try:
+        state = build_graph(default_tools()).invoke({"anomaly_id": anomaly_id})
+    except Exception as exc:  # l'agent ne doit jamais laisser une exécution bloquée en RUNNING
+        execution.status = "FAILED"
+        execution.final_recommendation = f"Échec de l'agent : {type(exc).__name__}: {exc}"
+        execution.save(update_fields=["status", "final_recommendation"])
+        return execution.id
 
-    # STUB : aucune décision réelle pour l'instant.
-    execution.status = "COMPLETED"
-    execution.final_recommendation = "[STUB] Agent non implémenté : aucune action décidée."
-    execution.save(update_fields=["status", "final_recommendation"])
+    with transaction.atomic():
+        execution.status = state["status"]
+        execution.retry_count = state.get("attempt", 0)
+        execution.mcp_tools_invoked = state.get("tools_invoked", [])
+        execution.skills_executed = state.get("skills", [])
+        execution.confidence_score = confidence(state)
+        execution.final_recommendation = state["recommendation"]
+        execution.save()
+
+        if state["status"] == "COMPLETED":
+            nodes = {n.node_code: n for n in ResourceNodePlot.objects.filter(
+                node_code__in=[s["node_code"] for s in state["plan"]["schedules"]])}
+            PumpSchedule.objects.bulk_create([
+                PumpSchedule(node=nodes[s["node_code"]], agent_execution=execution,
+                             start=datetime.fromisoformat(s["start"]), end=datetime.fromisoformat(s["end"]),
+                             planned_kw=s["planned_kw"], status="PROPOSED")
+                for s in state["plan"]["schedules"]
+            ])
+
+        proof, receipt = state.get("proof"), state.get("receipt")
+        if proof and receipt:
+            existing = OnChainZKReceipt.objects.filter(zk_commitment_hash=proof["commitment_hash"]).first()
+            if existing:  # même planning déjà prouvé par une exécution précédente : pas de doublon
+                execution.final_recommendation += (f" Preuve identique déjà ancrée par l'exécution "
+                                                   f"{existing.agent_execution_id} : reçu non dupliqué.")
+                execution.save(update_fields=["final_recommendation"])
+            else:
+                OnChainZKReceipt.objects.create(
+                    agent_execution=execution,
+                    zk_commitment_hash=proof["commitment_hash"],
+                    public_inputs_json=proof["public_inputs"],
+                    tx_hash=receipt["tx_hash"],
+                    block_number=receipt["block_number"],
+                    network_name=receipt["network_name"][:32],
+                    is_verified_on_chain=bool(receipt.get("is_verified")),
+                )
     return execution.id

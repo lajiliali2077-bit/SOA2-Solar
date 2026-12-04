@@ -1,0 +1,138 @@
+"""
+Tests du graphe LangGraph du Rôle 4, SANS base de données : les fonctions des coéquipiers et les
+accès à la base sont remplacés par des fausses fonctions dont on connaît le résultat.
+
+Lancement depuis la racine du dépôt :
+    python -m unittest agent.test_langgraph_agent -v
+"""
+import unittest
+
+from agent import langgraph_agent as ag
+
+SCHEDULE = [
+    {"node_code": "TOZ-001", "start": "2026-12-05T10:00:00+00:00", "end": "2026-12-05T12:00:00+00:00", "planned_kw": 15.0},
+    {"node_code": "TOZ-002", "start": "2026-12-05T12:00:00+00:00", "end": "2026-12-05T14:00:00+00:00", "planned_kw": 11.0},
+]
+GOOD_PLAN = {"feasible": True, "peak_pct_before": 98.3, "peak_pct_after": 40.5, "schedules": SCHEDULE}
+BAD_PLAN = {"feasible": False, "peak_pct_before": 98.3, "peak_pct_after": 98.3, "schedules": []}
+CALM_PLAN = {"feasible": True, "peak_pct_before": 60.0, "peak_pct_after": 60.0, "schedules": []}
+
+
+def make_tools(plans, node_code=None, quota=400.0, real_zk=True):
+    """plans : liste des plans renvoyés à chaque tentative (le dernier est répété)."""
+    calls = {"horizons": [], "prove": []}
+
+    def forecast(feeder_id, horizon):
+        calls["horizons"].append(horizon)
+        return {"feeder_id": feeder_id, "horizon_hours": horizon, "hourly": [], "peak_pct": 98.3}
+
+    def optimize(feeder_id, forecast):
+        return plans[min(len(calls["horizons"]), len(plans)) - 1]
+
+    def prove(node_code, start, end, green_kwh, quota_kwh):
+        calls["prove"].append((node_code, green_kwh, quota_kwh))
+        proof = {"commitment_hash": "0x" + "a" * 64, "public_inputs": {"node_code": node_code}}
+        return proof if real_zk else {**proof, "stub": True}
+
+    def settle(commitment_hash, public_inputs):
+        return {"tx_hash": "0x" + "b" * 64, "block_number": 7, "network_name": "Foundry-Anvil-Local",
+                "is_verified": True}
+
+    tools = {
+        "load_anomaly": lambda anomaly_id: {"feeder_id": 1, "node_code": node_code},
+        "node_quota": lambda code: quota,
+        "forecast_peak_load": forecast,
+        "optimize_pump_schedule": optimize,
+        "prove_green_origin": prove,
+        "settle_on_chain": settle,
+    }
+    return tools, calls
+
+
+def run(tools):
+    return ag.build_graph(tools).invoke({"anomaly_id": 42})
+
+
+class HappyPathTests(unittest.TestCase):
+    def setUp(self):
+        tools, self.calls = make_tools([GOOD_PLAN])
+        self.state = run(tools)
+
+    def test_completed_first_try_with_receipt(self):
+        self.assertEqual(self.state["status"], "COMPLETED")
+        self.assertEqual(self.state["attempt"], 0)
+        self.assertEqual(self.state["receipt"]["block_number"], 7)
+
+    def test_chain_of_skills_and_tools(self):
+        self.assertEqual(self.state["skills"], ["IrradianceAndLoadForecasterSkill", "PumpPeakShavingOptimizerSkill",
+                                                "ZKGreenEnergyOriginProverSkill"])
+        self.assertEqual([t["tool"] for t in self.state["tools_invoked"]],
+                         ["forecast_peak_load", "optimize_pump_schedule", "prove_green_origin", "settle_on_chain"])
+
+    def test_proof_on_biggest_pump_with_moved_energy(self):
+        # Surcharge de feeder (pas de nœud) : pompe la plus puissante, 15 kW x 2 h = 30 kWh.
+        self.assertEqual(self.calls["prove"], [("TOZ-001", 30.0, 400.0)])
+
+    def test_recommendation_and_confidence(self):
+        self.assertIn("98.3 % -> 40.5 %", self.state["recommendation"])
+        self.assertEqual(ag.confidence(self.state), 0.9)
+
+
+class ProofTargetTests(unittest.TestCase):
+    def test_anomaly_node_is_proved_when_it_is_scheduled(self):
+        tools, calls = make_tools([GOOD_PLAN], node_code="TOZ-002")
+        run(tools)
+        self.assertEqual(calls["prove"], [("TOZ-002", 22.0, 400.0)])
+
+    def test_quota_too_small_escalates_without_proof(self):
+        tools, calls = make_tools([GOOD_PLAN], quota=10.0)
+        state = run(tools)
+        self.assertEqual(state["status"], "ESCALATED")
+        self.assertEqual(calls["prove"], [])
+        self.assertIn("quota", state["recommendation"])
+
+
+class RetryTests(unittest.TestCase):
+    def test_retries_with_longer_horizon_then_succeeds(self):
+        tools, calls = make_tools([BAD_PLAN, GOOD_PLAN])
+        state = run(tools)
+        self.assertEqual(calls["horizons"], [24, 36])
+        self.assertEqual(state["status"], "COMPLETED")
+        self.assertEqual(state["attempt"], 1)
+        self.assertEqual(ag.confidence(state), 0.8)
+
+    def test_escalates_after_three_attempts(self):
+        tools, calls = make_tools([BAD_PLAN])
+        state = run(tools)
+        self.assertEqual(calls["horizons"], [24, 36, 48])
+        self.assertEqual(state["status"], "ESCALATED")
+        self.assertEqual(state["attempt"], 2)
+        self.assertEqual(calls["prove"], [])
+        self.assertEqual(ag.confidence(state), 0.2)
+
+
+class OtherCasesTests(unittest.TestCase):
+    def test_no_overload_means_nothing_to_do(self):
+        tools, calls = make_tools([CALM_PLAN])
+        state = run(tools)
+        self.assertEqual(state["status"], "COMPLETED")
+        self.assertNotIn("receipt", state)
+        self.assertIn("Aucune surcharge", state["recommendation"])
+
+    def test_stub_lowers_confidence(self):
+        tools, _ = make_tools([GOOD_PLAN], real_zk=False)
+        state = run(tools)
+        self.assertTrue(state["tools_invoked"][2]["stub"])
+        self.assertEqual(ag.confidence(state), 0.7)
+
+    def test_fallback_stubs_follow_role5_contract(self):
+        proof = ag._stub_prove("TOZ-001", "a", "b", 30.0, 400.0)
+        self.assertEqual(len(proof["commitment_hash"]), 66)
+        self.assertNotIn("green_kwh", proof["public_inputs"])  # green_kwh reste privé
+        receipt = ag._stub_settle(proof["commitment_hash"], proof["public_inputs"])
+        self.assertFalse(receipt["is_verified"])
+        self.assertEqual(len(receipt["tx_hash"]), 66)
+
+
+if __name__ == "__main__":
+    unittest.main()

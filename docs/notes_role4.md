@@ -13,3 +13,10 @@
 - Le calcul (plan_pump_schedule) est une fonction pure : 12 tests unitaires sans base (agent/skills/test_pump_optimizer.py), lancés par `python -m unittest agent.skills.test_pump_optimizer -v`.
 - Test réel sur les données simulées (Feeder-TOZ-01) : pointe prévue 98,3 % ramenée à 40,5 % ; TOZ-001 (15 kW) de 10h à 12h UTC, TOZ-002 (11 kW) de 12h à 14h UTC : les pompes ne démarrent plus ensemble.
 - Limite assumée : l'optimiseur suppose que la surcharge vient des pompes. Sinon il répond feasible = false et l'agent devra escalader vers l'auditeur.
+
+## Semaine 3 : graphe LangGraph de l'agent (run_agent réel)
+- run_agent(anomaly_id) -> int exécute un vrai StateGraph LangGraph : charger l'anomalie -> prévoir (Rôle 1) -> optimiser les pompes -> vérifier <= 92 % -> preuve d'origine verte ZK (Rôle 5) -> règlement on-chain (Rôle 5) -> COMPLETED.
+- Boucle d'auto-correction : si le planning n'est pas faisable, nouvelle tentative avec un horizon de prévision plus long (24 h, 36 h, 48 h). Après 3 échecs, ou si l'énergie déplacée dépasse le quota, statut ESCALATED (auditeur).
+- Choix validés : green_kwh = énergie de pompage déplacée vers le solaire (kW x h) ; quota_kwh = daily_quota_limit de la coopérative ; une preuve par exécution (nœud de l'anomalie, sinon pompe la plus puissante). NetMeteringSettlement et CarbonCredit ne sont pas écrits : répartition entre rôles à valider.
+- Le graphe reçoit ses outils en paramètre : 11 tests sans base (agent/test_langgraph_agent.py). Confiance lisible : 0,9, moins 0,1 par nouvelle tentative, moins 0,2 si un stub a servi ; 0,2 en cas d'escalade.
+- Test réel (anomalie 43, Feeder-TOZ-01) : COMPLETED du premier coup, pointe 98,3 % -> 40,5 %, 2 PumpSchedule PROPOSED (TOZ-001 10h-12h UTC, TOZ-002 12h-14h UTC), reçu OnChainZKReceipt créé sur « STUB-no-chain » (non vérifié, car le Rôle 5 n'a que des stubs), confiance 0,7.
