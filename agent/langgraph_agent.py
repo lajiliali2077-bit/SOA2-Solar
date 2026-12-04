@@ -516,13 +516,17 @@ def _execute(execution, initial: dict) -> int:
                                                    f"{existing.agent_execution_id} : reçu non dupliqué.")
                 execution.save(update_fields=["final_recommendation"])
             else:
-                OnChainZKReceipt.objects.create(
-                    agent_execution=execution,
-                    zk_commitment_hash=proof["commitment_hash"],
-                    public_inputs_json=proof["public_inputs"],
-                    tx_hash=receipt["tx_hash"],
-                    block_number=receipt["block_number"],
-                    network_name=receipt["network_name"][:32],
-                    is_verified_on_chain=bool(receipt.get("is_verified")),
-                )
+                # Vraie version du Rôle 5 : champs exacts de OnChainZKReceipt dans receipt["onchain_receipt"]
+                # (la preuve est dans public_inputs ; private_opening n'est jamais stocké).
+                fields = receipt.get("onchain_receipt") or {
+                    "zk_commitment_hash": proof["commitment_hash"],
+                    "public_inputs_json": proof["public_inputs"],
+                    "tx_hash": receipt["tx_hash"],
+                    "block_number": receipt["block_number"],
+                    "network_name": receipt["network_name"],
+                    "is_verified_on_chain": bool(receipt.get("is_verified")),
+                }
+                fields = {**fields, "network_name": str(fields["network_name"])[:32]}
+                OnChainZKReceipt.objects.get_or_create(tx_hash=fields["tx_hash"],
+                                                       defaults={"agent_execution": execution, **fields})
     return execution.id

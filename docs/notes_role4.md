@@ -45,3 +45,10 @@
 ## À faire une fois, après récupération de la branche du Rôle 5
 - Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
 - Détails : `docs/notes_role5.md` et `contracts/ZK_DESIGN.md`, §2.
+
+## Semaine 3 : chaîne complète avec la vraie preuve ZK et la blockchain (Rôle 5)
+- Si la preuve ZK ou le règlement on-chain échoue (snarkjs absent, Anvil arrêté, facteur d'émission manquant...), l'exécution passe en ESCALATED avec la raison, et le planning des pompes est quand même enregistré (PROPOSED) pour l'auditeur. Elle n'est plus marquée FAILED.
+- Le reçu est écrit à partir de onchain_receipt renvoyé par settle_on_chain (champs exacts de OnChainZKReceipt), avec get_or_create sur tx_hash : un nouvel essai ne crée pas de doublon. private_opening (secret) n'est jamais stocké.
+- Préparation (une fois) : GRID_EMISSION_FACTOR_KG_CO2_PER_KWH=0.468 dans .env (valeur IEA proposée par le Rôle 1, à valider), `.\contracts\zk\zk.ps1 npm ci`, `docker compose up -d anvil-blockchain`.
+- Test réel de bout en bout : commande darija « 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla » -> COMPLETED, confiance 0,9 ; les 4 outils appelés via MCP, aucun stub ; preuve Groth16 pour TOZ-002 (nœud cité dans la commande) ; transaction ancrée sur Foundry-Anvil-Local, bloc 38, is_verified_on_chain = True.
+- Reste à faire avec l'équipe : NetMeteringSettlement et CarbonCredit (répartition entre Rôles 2, 4 et 5 à valider) ; checkpointing PostgreSQL (paquet langgraph-checkpoint-postgres à ajouter par le Rôle 1).
