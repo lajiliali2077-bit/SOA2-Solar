@@ -7,3 +7,12 @@
 - Les listes sont plafonnées (limit max 1000) pour ne pas renvoyer des dizaines de milliers de mesures.
 - La route /graphql/ est exemptée de CSRF pour permettre les appels par jeton JWT (Streamlit). Le schéma n'a que des lectures. L'authentification par session reste possible pour tester dans GraphiQL ; si des mutations sont ajoutées, ce choix devra être réexaminé.
 - Test : Feeder-TOZ-01 atteint un pic de 98,8 % de sa capacité (45 kW), au-dessus du seuil de 92 %.
+## Semaine 1 : dashboard Streamlit (essai)
+- La page dashboard/check_graphql.py se connecte avec le login JWT du Rôle 2 (/api/auth/login/) en tant qu'auditeur_tozeur, puis lit toutes les données via GraphQL (aucun accès direct à la base).
+- Trois panneaux : feeders visibles, courbe de charge (en % de la capacité, seuil à 92 %, heures en UTC) et liste des anomalies filtrable par sévérité.
+- Sur les données de démo : Feeder-TOZ-01 atteint 98,8 % de sa capacité, avec 42 mesures au-dessus de 92 %.
+- Configuration : DASHBOARD_PASSWORD (obligatoire), DASHBOARD_USER et API_BASE_URL (facultatives) dans le fichier .env, jamais dans le dépôt.
+
+## Tests et carte
+- 16 tests automatiques (backend/tunisovereign_core/test_graphql.py) vérifient le filtrage par rôle, la courbe de charge, les anomalies, le plafond des listes, l'absence du champ de vérité terrain et l'exemption CSRF. Chaque test crée ses données dans une base temporaire : les données de démo ne sont pas modifiées.
+- Le dashboard affiche une carte des 4 gouvernorats : rouge si un feeder dépasse 92 %, vert sinon, gris si le gouvernorat n'est pas accessible avec le rôle connecté (démonstration visible du filtrage par rôle).
