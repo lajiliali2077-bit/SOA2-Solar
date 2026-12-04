@@ -43,6 +43,12 @@ Journal de travail pour les slides et la défense orale individuelle.
 
 ### Semaine 3 (Rôle 1)
 
+- Je vous envoie le .env commun du projet (il contient la clé Groq de l'agent).
+
+Mettez-le à la racine du dépôt, nommé exactement .env.
+Ne le commitez jamais : il est déjà dans le .gitignore.
+Relancez avec docker compose up -d --build. La clé est partagée, donc on partage aussi le quota gratuit Groq. Si l'agent affiche seulement le texte déterministe, le quota est peut-être atteint : ça repart tout seul après quelques minutes.
+
 - [ ] **Diagrammes** : UML de classes (6a), séquence (6b : simulateur → gRPC → détection → agent → optimiseur → preuve ZK → règlement), architecture (6c).
 - [ ] **Test de bout en bout avec l'agent de Mouin** (7) : relancer `detect_anomalies`, vérifier qu'une `AgentLoopExecution` est créée par incident, puis tester `TriggerUrgentAudit` avec un petit client gRPC.
 - [ ] **Vérifier le contrat gRPC de l'énoncé** : flux client `StreamTelemetry` et champ de signature HMAC (signalés « à vérifier » dans l'annexe D du README).
