@@ -33,6 +33,7 @@ le demande l'énoncé (agent -> MCP -> skills). Si le serveur ne démarre pas ou
 repasse en appel direct des fonctions ; chaque appel est noté dans mcp_tools_invoked avec son mode
 ("mcp", "direct" ou "direct-secours"). AGENT_MCP_MODE=direct (dans .env) force l'appel direct.
 """
+import contextlib
 import importlib
 import hashlib
 import re
@@ -84,7 +85,7 @@ class AgentState(TypedDict, total=False):
 # ---------------------------------------------------------------------------
 # Les noeuds du graphe
 # ---------------------------------------------------------------------------
-def build_graph(tools: dict):
+def build_graph(tools: dict, checkpointer=None):
     """Construit le graphe. `tools` : load_anomaly, node_quota, forecast_peak_load,
     optimize_pump_schedule, prove_green_origin, settle_on_chain (fonctions)."""
 
@@ -277,7 +278,7 @@ def build_graph(tools: dict):
     for name in ("nothing_to_do", "escalate", "not_understood", "report_status"):
         graph.add_edge(name, "explain")
     graph.add_edge("explain", END)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 PLAN_SYSTEM = ("Tu es l'agent SolarSouk-STEG qui équilibre les micro-réseaux solaires tunisiens. "
@@ -417,23 +418,81 @@ def default_tools() -> dict:
 # ---------------------------------------------------------------------------
 # Point d'entrée du contrat
 # ---------------------------------------------------------------------------
-def _invoke_graph(initial: dict) -> dict:
-    """Exécute le graphe en passant par MCP si possible, sinon en appel direct."""
-    direct = default_tools()
-    if os.environ.get("AGENT_MCP_MODE", "mcp").lower() == "direct":
-        return build_graph(direct).invoke(initial)
+def _database_url() -> str:
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if url:
+        return url
+    env = os.environ.get
+    return (f"postgresql://{env('POSTGRES_USER', 'postgres')}:{env('POSTGRES_PASSWORD', 'postgres')}@"
+            f"{env('POSTGRES_HOST', 'localhost')}:{env('POSTGRES_PORT', '5432')}/{env('POSTGRES_DB', 'tunisovereign_db')}")
 
-    from agent.mcp_bridge import McpSession, McpUnavailable
 
+def open_checkpointer(stack):
+    """Checkpointing PostgreSQL : l'état de l'agent est sauvegardé après chaque nœud du graphe.
+
+    Renvoie un PostgresSaver (ouvert dans `stack`, un contextlib.ExitStack), ou None si le paquet
+    langgraph-checkpoint-postgres n'est pas installé, si AGENT_CHECKPOINT=off, ou si la base est
+    injoignable : l'agent fonctionne alors exactement pareil, sans sauvegarde.
+    """
+    if os.environ.get("AGENT_CHECKPOINT", "on").lower() == "off":
+        return None
     try:
-        session = McpSession().__enter__()
-    except McpUnavailable as exc:
-        log.warning("Serveur MCP indisponible (%s) : l'agent appelle les fonctions directement", exc)
-        return build_graph(direct).invoke(initial)
+        from langgraph.checkpoint.postgres import PostgresSaver
+    except ImportError:
+        log.warning("langgraph-checkpoint-postgres absent : agent sans checkpointing")
+        return None
     try:
-        return build_graph(mcp_tools(session, direct)).invoke(initial)
-    finally:
-        session.close()
+        saver = stack.enter_context(PostgresSaver.from_conn_string(_database_url()))
+        saver.setup()  # crée les tables checkpoints* si besoin (idempotent)
+        return saver
+    except Exception as exc:  # base injoignable... : on continue sans sauvegarde
+        log.warning("Checkpointing PostgreSQL indisponible (%s) : agent sans checkpointing", type(exc).__name__)
+        return None
+
+
+def _invoke_graph(initial: dict, thread_id: str) -> dict:
+    """Exécute le graphe (via MCP si possible), avec checkpointing PostgreSQL si disponible.
+
+    thread_id = AgentLoopExecution.thread_id : c'est la clé des sauvegardes de cette exécution.
+    """
+    with contextlib.ExitStack() as stack:
+        saver = open_checkpointer(stack)
+        config = {"configurable": {"thread_id": thread_id}}
+        direct = default_tools()
+        tools = direct
+        if os.environ.get("AGENT_MCP_MODE", "mcp").lower() != "direct":
+            from agent.mcp_bridge import McpSession, McpUnavailable
+
+            try:
+                session = stack.enter_context(McpSession())
+                tools = mcp_tools(session, direct)
+            except McpUnavailable as exc:
+                log.warning("Serveur MCP indisponible (%s) : l'agent appelle les fonctions directement", exc)
+        state = build_graph(tools, checkpointer=saver).invoke(initial, config)
+        return {**state, "checkpointer": "postgres" if saver else None}
+
+
+def agent_history(thread_id: str) -> list:
+    """Relit les sauvegardes d'une exécution : une ligne par étape, de la première à la dernière.
+
+    Exemple : agent_history(execution.thread_id) -> [{"step": 0, "next": ["load_anomaly"], ...}, ...]
+    """
+    with contextlib.ExitStack() as stack:
+        saver = open_checkpointer(stack)
+        if saver is None:
+            return []
+        graph = build_graph({}, checkpointer=saver)  # les nœuds ne sont pas exécutés : simple lecture
+        steps = []
+        for snap in graph.get_state_history({"configurable": {"thread_id": thread_id}}):
+            values = snap.values or {}
+            steps.append({
+                "step": snap.metadata.get("step") if snap.metadata else None,
+                "next": list(snap.next),
+                "status": values.get("status"),
+                "attempt": values.get("attempt"),
+                "skills": list(values.get("skills") or []),
+            })
+        return sorted(steps, key=lambda s: (s["step"] is None, s["step"]))
 
 
 def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
@@ -476,7 +535,7 @@ def _execute(execution, initial: dict) -> int:
     from tunisovereign_core.models import OnChainZKReceipt, PumpSchedule, ResourceNodePlot
 
     try:
-        state = _invoke_graph(initial)
+        state = _invoke_graph(initial, execution.thread_id)
     except Exception as exc:  # l'agent ne doit jamais laisser une exécution bloquée en RUNNING
         execution.status = "FAILED"
         execution.final_recommendation = f"Échec de l'agent : {type(exc).__name__}: {exc}"
@@ -492,7 +551,8 @@ def _execute(execution, initial: dict) -> int:
         execution.final_recommendation = state["recommendation"] + (
             f"\n\nExplication ({state['llm_model']}) : {state['llm_explanation']}" if state.get("llm_explanation") else "")
         execution.parsed_intent_json = {**(execution.parsed_intent_json or {}), **(state.get("intent") or {}),
-                                        "agent_plan": state.get("agent_plan"), "llm_model": state.get("llm_model")}
+                                        "agent_plan": state.get("agent_plan"), "llm_model": state.get("llm_model"),
+                                        "checkpointer": state.get("checkpointer")}
         execution.save()
 
         plan = state.get("plan") or {}

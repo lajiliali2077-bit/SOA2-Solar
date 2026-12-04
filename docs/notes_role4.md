@@ -52,3 +52,11 @@
 - Préparation (une fois) : GRID_EMISSION_FACTOR_KG_CO2_PER_KWH=0.468 dans .env (valeur IEA proposée par le Rôle 1, à valider), `.\contracts\zk\zk.ps1 npm ci`, `docker compose up -d anvil-blockchain`.
 - Test réel de bout en bout : commande darija « 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla » -> COMPLETED, confiance 0,9 ; les 4 outils appelés via MCP, aucun stub ; preuve Groth16 pour TOZ-002 (nœud cité dans la commande) ; transaction ancrée sur Foundry-Anvil-Local, bloc 38, is_verified_on_chain = True.
 - Reste à faire avec l'équipe : NetMeteringSettlement et CarbonCredit (répartition entre Rôles 2, 4 et 5 à valider) ; checkpointing PostgreSQL (paquet langgraph-checkpoint-postgres à ajouter par le Rôle 1).
+
+## Semaine 3 : checkpointing PostgreSQL de l'agent
+- Le graphe est compilé avec un PostgresSaver (paquet langgraph-checkpoint-postgres) : l'état complet de l'agent est sauvegardé dans PostgreSQL après chaque nœud, avec AgentLoopExecution.thread_id comme clé. Utile pour savoir où un agent s'est arrêté et pour rejouer une exécution en démo.
+- agent_history(thread_id) relit les sauvegardes, une ligne par étape. parsed_intent_json["checkpointer"] vaut « postgres » quand la sauvegarde est active.
+- Repli : sans le paquet, avec AGENT_CHECKPOINT=off ou si la base est injoignable, l'agent fonctionne pareil, sans sauvegarde. LangGraph crée lui-même 4 tables checkpoint* (hors migrations Django).
+- 3 tests sans base (InMemorySaver, même mécanisme) : chaque étape est sauvegardée, y compris la nouvelle tentative ; les exécutions ne se mélangent pas ; le checkpointing se coupe. 52 tests au total.
+- Test réel : « chnowa el wadh3iya fi Tozeur tawa ? » -> COMPLETED, checkpointer = postgres, 7 sauvegardes : __start__, parse_darja, plan, forecast, report_status, explain, fin.
+- En attente (Rôle 1) : ajouter langgraph-checkpoint-postgres à requirements.txt et reconstruire l'image Docker.

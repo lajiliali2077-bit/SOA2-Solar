@@ -271,5 +271,36 @@ class Role5FailureTests(unittest.TestCase):
         self.assertIn("Anvil injoignable", state["recommendation"])
 
 
+class CheckpointingTests(unittest.TestCase):
+    """Même mécanisme que PostgresSaver, mais en mémoire : pas besoin de base pour tester."""
+
+    def run_with_saver(self, saver, thread_id, plans):
+        tools, _ = make_tools(plans)
+        config = {"configurable": {"thread_id": thread_id}}
+        graph = ag.build_graph(tools, checkpointer=saver)
+        return graph, graph.invoke({"anomaly_id": 42}, config), config
+
+    def test_every_step_is_saved_including_the_retry(self):
+        from langgraph.checkpoint.memory import InMemorySaver
+        graph, state, config = self.run_with_saver(InMemorySaver(), "t-1", [BAD_PLAN, GOOD_PLAN])
+        nodes = [snap.next[0] for snap in reversed(list(graph.get_state_history(config))) if snap.next]
+        self.assertEqual(nodes[:8], ["__start__", "load_anomaly", "plan", "forecast", "optimize",
+                                     "retry", "forecast", "optimize"])
+        self.assertEqual(graph.get_state(config).values["status"], "COMPLETED")
+
+    def test_threads_are_separated(self):
+        from langgraph.checkpoint.memory import InMemorySaver
+        saver = InMemorySaver()
+        graph, _, _ = self.run_with_saver(saver, "t-a", [GOOD_PLAN])
+        self.assertEqual(list(graph.get_state_history({"configurable": {"thread_id": "t-b"}})), [])
+
+    def test_checkpointing_can_be_turned_off(self):
+        import contextlib
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"AGENT_CHECKPOINT": "off"}), contextlib.ExitStack() as stack:
+            self.assertIsNone(ag.open_checkpointer(stack))
+
+
 if __name__ == "__main__":
     unittest.main()
