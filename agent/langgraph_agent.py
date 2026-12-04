@@ -30,6 +30,7 @@ repasse en appel direct des fonctions ; chaque appel est noté dans mcp_tools_in
 """
 import importlib
 import hashlib
+import re
 import logging
 import os
 import sys
@@ -67,6 +68,9 @@ class AgentState(TypedDict, total=False):
     skills: list
     status: str               # COMPLETED / ESCALATED
     recommendation: str
+    agent_plan: str           # plan écrit au début (LLM, sinon plan déterministe)
+    llm_explanation: str      # explication finale du LLM (vide sans LLM)
+    llm_model: str            # "groq/<modèle>" si le LLM a servi
 
 
 # ---------------------------------------------------------------------------
@@ -88,6 +92,37 @@ def build_graph(tools: dict):
         info = tools["load_anomaly"](state["anomaly_id"])
         return {"feeder_id": info["feeder_id"], "node_code": info.get("node_code"),
                 "attempt": 0, "tools_invoked": [], "skills": []}
+
+    def llm(state, system, user, max_tokens=350):
+        """Appel du LLM (outil "llm") ; None si le LLM est indisponible."""
+        return tools["llm"](system, user, max_tokens)
+
+    def plan(state):
+        """Plan-and-Solve : le LLM rédige le plan ; à défaut, plan déterministe identique au graphe."""
+        default = ("1. Prévoir la charge du feeder sur 24 h. 2. Décaler les pompes vers la fenêtre solaire "
+                   "09h-14h UTC. 3. Vérifier la pointe <= 92 % (3 tentatives au plus, sinon escalade). "
+                   "4. Prouver l'origine verte (ZK) et ancrer le reçu on-chain.")
+        text = llm(state, PLAN_SYSTEM,
+                   f"Anomalie {state['anomaly_id']} sur le feeder {state['feeder_id']}"
+                   f"{' (nœud ' + state['node_code'] + ')' if state.get('node_code') else ''}. "
+                   f"Outils : forecast_peak_load, optimize_pump_schedule, prove_green_origin, settle_on_chain.",
+                   200)
+        update = {"agent_plan": text or default}
+        if text:
+            update["llm_model"] = tools["llm_name"]
+            update["skills"] = state["skills"] + ["LLMPlanner"]
+        return update
+
+    def explain(state):
+        """Explication finale par le LLM, à partir des seuls faits calculés (aucun chiffre inventé)."""
+        text = llm(state, EXPLAIN_SYSTEM, f"Statut : {state['status']}. Faits : {state['recommendation']}")
+        plan_ = state.get("plan") or {}
+        numbers = [str(plan_.get("peak_pct_after"))] if state["status"] == "COMPLETED" and plan_.get("schedules") else []
+        normalized = re.sub(r"(\d),(\d)", r"\1.\2", text or "")  # "40,5" (français) = "40.5"
+        if not text or any(n not in normalized for n in numbers):
+            return {}  # LLM absent ou réponse qui perd les chiffres : on garde le texte déterministe
+        return {"llm_explanation": text, "llm_model": tools["llm_name"],
+                "skills": state["skills"] + ["LLMExplainer"]}
 
     def forecast(state):
         horizon = HORIZONS_HOURS[state["attempt"]]
@@ -161,12 +196,14 @@ def build_graph(tools: dict):
         return {"status": "ESCALATED", "recommendation": f"Escalade vers l'auditeur : {reason}."}
 
     graph = StateGraph(AgentState)
-    for name, fn in [("load_anomaly", load_anomaly), ("forecast", forecast), ("optimize", optimize),
+    for name, fn in [("load_anomaly", load_anomaly), ("plan", plan), ("forecast", forecast), ("optimize", optimize),
+                     ("explain", explain),
                      ("retry", retry), ("prove", prove), ("settle", settle),
                      ("nothing_to_do", nothing_to_do), ("escalate", escalate)]:
         graph.add_node(name, fn)
     graph.add_edge(START, "load_anomaly")
-    graph.add_edge("load_anomaly", "forecast")
+    graph.add_edge("load_anomaly", "plan")
+    graph.add_edge("plan", "forecast")
     graph.add_edge("forecast", "optimize")
     graph.add_conditional_edges("optimize", route_after_check,
                                 {"prove": "prove", "nothing_to_do": "nothing_to_do",
@@ -174,8 +211,17 @@ def build_graph(tools: dict):
     graph.add_edge("retry", "forecast")
     graph.add_conditional_edges("prove", route_after_prove, {"settle": "settle", "escalate": "escalate"})
     for name in ("settle", "nothing_to_do", "escalate"):
-        graph.add_edge(name, END)
+        graph.add_edge(name, "explain")
+    graph.add_edge("explain", END)
     return graph.compile()
+
+
+PLAN_SYSTEM = ("Tu es l'agent SolarSouk-STEG qui équilibre les micro-réseaux solaires tunisiens. "
+               "Écris en français un plan court (4 étapes numérotées, une phrase chacune) pour traiter "
+               "l'anomalie, avec les outils donnés. Pas d'introduction.")
+EXPLAIN_SYSTEM = ("Tu expliques à des agriculteurs d'une coopérative tunisienne, en français simple, la décision "
+                  "de l'agent énergétique. Utilise UNIQUEMENT les faits fournis, recopie les chiffres exactement, "
+                  "n'invente rien. 3 phrases au maximum.")
 
 
 def confidence(state: dict) -> float:
@@ -264,6 +310,18 @@ def mcp_tools(session, direct: dict) -> dict:
     return tools
 
 
+def _llm_chat(system, user, max_tokens=350):
+    from agent import llm
+
+    return llm.chat(system, user, max_tokens)
+
+
+def _llm_name():
+    from agent import llm
+
+    return f"groq/{llm.model_name()}" if llm.is_configured() else None
+
+
 def default_tools() -> dict:
     return {
         "load_anomaly": _load_anomaly,
@@ -272,6 +330,8 @@ def default_tools() -> dict:
         "optimize_pump_schedule": _function("agent.skills.pump_optimizer", "optimize_pump_schedule"),
         "prove_green_origin": _function("agent.skills.zk_origin_prover", "prove_green_origin", _stub_prove),
         "settle_on_chain": _function("contracts.web3_zk_client", "settle_on_chain", _stub_settle),
+        "llm": _llm_chat,
+        "llm_name": _llm_name(),
     }
 
 
@@ -326,7 +386,10 @@ def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
         execution.mcp_tools_invoked = state.get("tools_invoked", [])
         execution.skills_executed = state.get("skills", [])
         execution.confidence_score = confidence(state)
-        execution.final_recommendation = state["recommendation"]
+        execution.final_recommendation = state["recommendation"] + (
+            f"\n\nExplication ({state['llm_model']}) : {state['llm_explanation']}" if state.get("llm_explanation") else "")
+        execution.parsed_intent_json = {**(execution.parsed_intent_json or {}),
+                                        "agent_plan": state.get("agent_plan"), "llm_model": state.get("llm_model")}
         execution.save()
 
         if state["status"] == "COMPLETED":

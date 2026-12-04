@@ -27,3 +27,10 @@
 - Robustesse : si le serveur ne démarre pas ou cesse de répondre, l'agent repasse en appel direct des fonctions. Chaque appel est tracé dans mcp_tools_invoked avec son mode (mcp, direct, direct-secours). AGENT_MCP_MODE=direct force l'appel direct.
 - 27 tests passent sous Windows, dont un vrai serveur MCP stdio de test (agent/test_mcp_bridge.py). Le démarrage d'un sous-processus Python est lent sous Windows (environ 30 s pour la suite de tests).
 - Test réel : COMPLETED via MCP, les 4 outils avec mode = mcp ; pointe 98,3 % -> 40,5 % ; preuve et reçu encore en stub (Rôle 5).
+
+## Semaine 3 : modèle de langage Groq dans l'agent (Plan-and-Solve)
+- Le LLM (Groq, offre gratuite, modèle openai/gpt-oss-20b, agent/llm.py) intervient à deux endroits : le nœud « plan » rédige le plan de l'agent au début (Plan-and-Solve), le nœud « explain » rédige l'explication finale pour les agriculteurs.
+- Le LLM ne décide rien : seuil de 92 %, quota, nouvelles tentatives et escalade restent déterministes. Garde-fou : une explication qui perd les chiffres calculés est rejetée (« 40,5 » et « 40.5 » sont acceptés).
+- Sans clé, sans réseau ou en cas d'erreur HTTP, l'agent garde un plan et un texte déterministes et termine normalement (testé : erreur 404 sur un modèle non disponible pour le compte, exécution COMPLETED quand même).
+- Clé dans .env (GROQ_API_KEY, jamais commitée) ; GROQ_MODEL permet de changer de modèle ; AGENT_LLM=off coupe le LLM. Le plan et le modèle utilisé sont enregistrés dans parsed_intent_json.
+- Test réel : skills LLMPlanner et LLMExplainer présents, plan en 4 étapes rédigé par Groq, explication finale fidèle aux chiffres (98,3 % -> 40,5 %). 30 tests sans réseau.

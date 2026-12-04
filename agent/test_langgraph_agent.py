@@ -18,7 +18,7 @@ BAD_PLAN = {"feasible": False, "peak_pct_before": 98.3, "peak_pct_after": 98.3, 
 CALM_PLAN = {"feasible": True, "peak_pct_before": 60.0, "peak_pct_after": 60.0, "schedules": []}
 
 
-def make_tools(plans, node_code=None, quota=400.0, real_zk=True):
+def make_tools(plans, node_code=None, quota=400.0, real_zk=True, llm=None):
     """plans : liste des plans renvoyés à chaque tentative (le dernier est répété)."""
     calls = {"horizons": [], "prove": []}
 
@@ -45,6 +45,8 @@ def make_tools(plans, node_code=None, quota=400.0, real_zk=True):
         "optimize_pump_schedule": optimize,
         "prove_green_origin": prove,
         "settle_on_chain": settle,
+        "llm": llm or (lambda system, user, max_tokens: None),   # sans LLM par défaut
+        "llm_name": "groq/test-model" if llm else None,
     }
     return tools, calls
 
@@ -165,6 +167,51 @@ class McpModeTests(unittest.TestCase):
         state = run(ag.mcp_tools(FakeSession(direct, broken=True), direct))
         self.assertEqual(state["status"], "COMPLETED")
         self.assertEqual([t["mode"] for t in state["tools_invoked"]], ["direct-secours"] * 4)
+
+
+class LlmTests(unittest.TestCase):
+    def test_without_llm_plan_is_deterministic_and_no_explanation(self):
+        tools, _ = make_tools([GOOD_PLAN])
+        state = run(tools)
+        self.assertTrue(state["agent_plan"].startswith("1. Prévoir"))
+        self.assertNotIn("llm_explanation", state)
+        self.assertNotIn("LLMPlanner", state["skills"])
+
+    def test_llm_writes_plan_and_explanation_but_not_decisions(self):
+        def fake_llm(system, user, max_tokens):
+            if "plan" in system:
+                return "1. Prévoir. 2. Optimiser. 3. Vérifier. 4. Prouver."
+            return "Vos pompes tourneront à midi ; la pointe passe à 40.5 %."
+        tools, _ = make_tools([GOOD_PLAN], llm=fake_llm)
+        state = run(tools)
+        self.assertEqual(state["status"], "COMPLETED")             # la décision ne vient pas du LLM
+        self.assertEqual(state["agent_plan"], "1. Prévoir. 2. Optimiser. 3. Vérifier. 4. Prouver.")
+        self.assertIn("40.5 %", state["llm_explanation"])
+        self.assertEqual(state["llm_model"], "groq/test-model")
+        self.assertIn("LLMExplainer", state["skills"])
+
+    def test_explanation_with_french_decimal_comma_is_accepted(self):
+        tools, _ = make_tools([GOOD_PLAN], llm=lambda system, user, max_tokens: "La pointe passe à 40,5 %.")
+        state = run(tools)
+        self.assertIn("40,5 %", state["llm_explanation"])
+
+    def test_explanation_that_loses_the_figures_is_rejected(self):
+        tools, _ = make_tools([GOOD_PLAN], llm=lambda system, user, max_tokens: "Tout va bien, ne vous inquiétez pas.")
+        state = run(tools)
+        self.assertNotIn("llm_explanation", state)
+
+
+class LlmClientTests(unittest.TestCase):
+    def test_no_key_means_no_llm(self):
+        import os
+        from unittest import mock
+
+        from agent import llm
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_your_free_groq_api_key_here"}):
+            self.assertFalse(llm.is_configured())
+            self.assertIsNone(llm.chat("s", "u"))
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_abc", "AGENT_LLM": "off"}):
+            self.assertIsNone(llm.chat("s", "u"))
 
 
 if __name__ == "__main__":
