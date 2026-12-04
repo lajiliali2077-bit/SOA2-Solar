@@ -1,0 +1,4 @@
+# Réinstallé par « .\contracts\zk\zk.ps1 npm ci » (package-lock.json, lui, est commité).
+node_modules/
+# Fichiers intermédiaires de build.sh (normalement supprimés en fin de script).
+build/

@@ -1,0 +1,4 @@
+# Propre à une instance d'Anvil (perdue à chaque redémarrage) : ne pas commiter.
+deployment.json
+out/
+cache/
