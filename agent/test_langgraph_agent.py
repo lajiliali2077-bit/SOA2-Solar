@@ -248,5 +248,28 @@ class DarjaEntryTests(unittest.TestCase):
         self.assertEqual(calls["horizons"], [])
 
 
+class Role5FailureTests(unittest.TestCase):
+    def test_prover_error_escalates_but_keeps_the_plan(self):
+        tools, _ = make_tools([GOOD_PLAN])
+        def broken(*args):
+            raise RuntimeError("snarkjs introuvable")
+        tools["prove_green_origin"] = broken
+        state = run(tools)
+        self.assertEqual(state["status"], "ESCALATED")
+        self.assertIn("snarkjs introuvable", state["recommendation"])
+        self.assertEqual(len(state["plan"]["schedules"]), 2)      # planning conservé
+        self.assertNotIn("receipt", state)
+
+    def test_blockchain_error_escalates(self):
+        tools, _ = make_tools([GOOD_PLAN])
+        def offline(*args):
+            raise ConnectionError("Anvil injoignable")
+        tools["settle_on_chain"] = offline
+        state = run(tools)
+        self.assertEqual(state["status"], "ESCALATED")
+        self.assertIn("règlement on-chain", state["recommendation"])
+        self.assertIn("Anvil injoignable", state["recommendation"])
+
+
 if __name__ == "__main__":
     unittest.main()

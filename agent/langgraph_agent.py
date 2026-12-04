@@ -78,6 +78,7 @@ class AgentState(TypedDict, total=False):
     agent_plan: str           # plan écrit au début (LLM, sinon plan déterministe)
     llm_explanation: str      # explication finale du LLM (vide sans LLM)
     llm_model: str            # "groq/<modèle>" si le LLM a servi
+    zk_error: str             # erreur de la preuve ZK ou du règlement on-chain (Rôle 5)
 
 
 # ---------------------------------------------------------------------------
@@ -204,16 +205,27 @@ def build_graph(tools: dict):
                   "skills": state["skills"] + ["ZKGreenEnergyOriginProverSkill"]}
         if proof_target["green_kwh"] > proof_target["quota_kwh"]:
             return update  # pas de preuve possible : route_after_prove escalade
-        proof = call(state, "prove_green_origin", proof_target["node_code"], proof_target["period_start"],
-                     proof_target["period_end"], proof_target["green_kwh"], proof_target["quota_kwh"])
+        try:
+            proof = call(state, "prove_green_origin", proof_target["node_code"], proof_target["period_start"],
+                         proof_target["period_end"], proof_target["green_kwh"], proof_target["quota_kwh"])
+        except Exception as exc:  # prouveur ZK absent ou en erreur : on escalade sans perdre le planning
+            return {**update, "tools_invoked": state["tools_invoked"],
+                    "zk_error": f"preuve ZK : {type(exc).__name__}: {str(exc)[:200]}"}
         return {**update, "proof": proof, "tools_invoked": state["tools_invoked"]}
+
+    def route_after_settle(state):
+        return "explain" if state.get("receipt") else "escalate"
 
     def route_after_prove(state):
         return "settle" if state.get("proof") else "escalate"
 
     def settle(state):
         proof = state["proof"]
-        receipt = call(state, "settle_on_chain", proof["commitment_hash"], proof["public_inputs"])
+        try:
+            receipt = call(state, "settle_on_chain", proof["commitment_hash"], proof["public_inputs"])
+        except Exception as exc:  # blockchain injoignable, règlement refusé... : on escalade
+            return {"tools_invoked": state["tools_invoked"],
+                    "zk_error": f"règlement on-chain : {type(exc).__name__}: {str(exc)[:200]}"}
         plan = state["plan"]
         return {"receipt": receipt, "tools_invoked": state["tools_invoked"], "status": "COMPLETED",
                 "recommendation": (
@@ -231,7 +243,11 @@ def build_graph(tools: dict):
 
     def escalate(state):
         plan = state.get("plan") or {}
-        if state.get("proof_target") and not state.get("proof"):
+        if state.get("zk_error"):
+            reason = (f"{state['zk_error']}. Le planning des pompes est proposé (pointe {plan.get('peak_pct_before')} % "
+                      f"-> {plan.get('peak_pct_after')} %), mais l'origine verte n'a pas pu être ancrée : "
+                      f"l'auditeur doit valider")
+        elif state.get("proof_target") and not state.get("proof"):
             reason = (f"énergie déplacée ({state['proof_target']['green_kwh']} kWh) supérieure au quota "
                       f"({state['proof_target']['quota_kwh']} kWh) : preuve d'origine verte impossible")
         else:
@@ -257,7 +273,8 @@ def build_graph(tools: dict):
                                  "retry": "retry", "escalate": "escalate"})
     graph.add_edge("retry", "forecast")
     graph.add_conditional_edges("prove", route_after_prove, {"settle": "settle", "escalate": "escalate"})
-    for name in ("settle", "nothing_to_do", "escalate", "not_understood", "report_status"):
+    graph.add_conditional_edges("settle", route_after_settle, {"explain": "explain", "escalate": "escalate"})
+    for name in ("nothing_to_do", "escalate", "not_understood", "report_status"):
         graph.add_edge(name, "explain")
     graph.add_edge("explain", END)
     return graph.compile()
@@ -478,7 +495,9 @@ def _execute(execution, initial: dict) -> int:
                                         "agent_plan": state.get("agent_plan"), "llm_model": state.get("llm_model")}
         execution.save()
 
-        schedules = (state.get("plan") or {}).get("schedules", []) if state["status"] == "COMPLETED" else []
+        plan = state.get("plan") or {}
+        # Planning faisable : enregistré (PROPOSED) même si la preuve ou le quota bloque ensuite (escalade).
+        schedules = plan.get("schedules", []) if plan.get("feasible") else []
         if schedules:
             nodes = {n.node_code: n for n in ResourceNodePlot.objects.filter(
                 node_code__in=[s["node_code"] for s in schedules])}
