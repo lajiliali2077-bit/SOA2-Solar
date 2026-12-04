@@ -1,0 +1,11 @@
+{
+  "name": "tunisovereign-green-origin-zk",
+  "private": true,
+  "description": "Circuit Groth16 du Rôle 5 : green_wh <= quota_wh sans révéler green_wh. Lancé via contracts/zk/zk.ps1 (Docker).",
+  "license": "MIT",
+  "dependencies": {
+    "circom2": "0.2.23",
+    "circomlib": "2.0.5",
+    "snarkjs": "0.7.6"
+  }
+}

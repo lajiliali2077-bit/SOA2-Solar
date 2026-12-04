@@ -15,6 +15,14 @@ x-app: &app
     REDIS_URL: redis://redis:6379/0
     WEB3_RPC_URL: http://anvil-blockchain:8545
     OLLAMA_BASE_URL: http://host.docker.internal:11434
+    # LLM de l'agent (Rôle 4) : Groq, offre gratuite. Chacun met sa propre clé dans .env (jamais
+    # commité) ; Compose la lit pour remplir ${GROQ_API_KEY}. Sans clé, la valeur est vide et
+    # l'agent garde son texte déterministe (les décisions 92 % / quota / escalade ne dépendent pas du LLM).
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+    # Valeur par défaut explicite : une variable vide remplacerait le modèle par défaut de agent/llm.py.
+    # Éviter llama-3.3-70b-versatile, indisponible sur certains comptes.
+    GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+    AGENT_LLM: ${AGENT_LLM:-on}   # "off" coupe le LLM
 
 services:
   db:
