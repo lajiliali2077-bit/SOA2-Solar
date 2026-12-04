@@ -41,3 +41,7 @@
 - Règles déterministes d'abord ; si l'intention ou le gouvernorat manque, Groq complète, mais seules les valeurs de la liste autorisée sont acceptées (le LLM ne peut rien inventer).
 - Dans le graphe, le parseur est le nœud d'entrée : intention -> feeder du gouvernorat -> même chaîne que pour une anomalie. STATUS_QUERY s'arrête après la prévision (rapport d'état) ; une commande non comprise est ESCALATED vers un opérateur humain.
 - Test réel : « ya khouya fi Tozeur el pompe t9ass el courant fil lil, 7arrakha lil 9ayla » -> SHIFT_PUMPS / TOZEUR, COMPLETED, pointe 98,3 % -> 40,5 %, 6 skills dans l'ordre (DarjaDialectParserSkill, LLMPlanner, prévision, optimisation, preuve ZK, LLMExplainer). 45 tests sans base ni réseau.
+
+## À faire une fois, après récupération de la branche du Rôle 5
+- Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
+- Détails : `docs/notes_role5.md` et `contracts/ZK_DESIGN.md`, §2.
