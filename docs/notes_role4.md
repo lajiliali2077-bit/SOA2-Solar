@@ -60,3 +60,11 @@
 - 3 tests sans base (InMemorySaver, même mécanisme) : chaque étape est sauvegardée, y compris la nouvelle tentative ; les exécutions ne se mélangent pas ; le checkpointing se coupe. 52 tests au total.
 - Test réel : « chnowa el wadh3iya fi Tozeur tawa ? » -> COMPLETED, checkpointer = postgres, 7 sauvegardes : __start__, parse_darja, plan, forecast, report_status, explain, fin.
 - En attente (Rôle 1) : ajouter langgraph-checkpoint-postgres à requirements.txt et reconstruire l'image Docker.
+
+## Journal de séance : 4 décembre 2026 (soir)
+- **Fait** : vrai optimiseur des pompes ; graphe LangGraph réel (routage conditionnel, auto-correction en 3 tours puis ESCALATED) ; appel des outils via le serveur MCP ; Groq (plan et explication) ; entrée en darija (DarjaDialectParserSkill, run_agent_from_text) ; reçu on-chain du Rôle 5 écrit en base ; checkpointing PostgreSQL ; suppression de tunisovereign_skills.py (starter Track 1, faux tx_hash). 52 tests unitaires.
+- **Résultat clé** : chaîne complète réelle, sans aucun stub : commande darija -> agent -> MCP -> optimiseur (98,3 % -> 40,5 %) -> preuve Groth16 -> règlement sur Anvil (bloc 38, is_verified_on_chain = True), confiance 0,9.
+- **Choix** : le LLM rédige mais ne décide pas (92 %, quota et escalade restent déterministes) ; chaque dépendance externe a un repli (MCP -> appel direct, Groq -> texte déterministe, checkpointing -> sans sauvegarde, erreur ZK -> ESCALATED avec le planning conservé).
+- **Problèmes rencontrés** : modèle Groq llama-3.3-70b-versatile indisponible sur notre compte (passage à openai/gpt-oss-20b) ; Groq écrit « 40,5 » et non « 40.5 » (garde-fou adapté) ; main réécrit pendant la séance, d'où une branche propre mouin-role4 (un seul commit, validée par le Rôle 1).
+- **Exception à la règle des fichiers** : une ligne ajoutée dans requirements.txt (langgraph-checkpoint-postgres), faute de pouvoir joindre le Rôle 1 ; il a été prévenu.
+- **Reste** : écrire NetMeteringSettlement et CarbonCredit (décision demandée aux Rôles 2 et 5 : option A = règlement de la veille, green_kwh = énergie exportée) ; fusion de mouin-role4 dans testmain par le Rôle 1 ; préparation de l'oral.
