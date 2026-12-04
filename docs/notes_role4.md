@@ -20,3 +20,10 @@
 - Choix validés : green_kwh = énergie de pompage déplacée vers le solaire (kW x h) ; quota_kwh = daily_quota_limit de la coopérative ; une preuve par exécution (nœud de l'anomalie, sinon pompe la plus puissante). NetMeteringSettlement et CarbonCredit ne sont pas écrits : répartition entre rôles à valider.
 - Le graphe reçoit ses outils en paramètre : 11 tests sans base (agent/test_langgraph_agent.py). Confiance lisible : 0,9, moins 0,1 par nouvelle tentative, moins 0,2 si un stub a servi ; 0,2 en cas d'escalade.
 - Test réel (anomalie 43, Feeder-TOZ-01) : COMPLETED du premier coup, pointe 98,3 % -> 40,5 %, 2 PumpSchedule PROPOSED (TOZ-001 10h-12h UTC, TOZ-002 12h-14h UTC), reçu OnChainZKReceipt créé sur « STUB-no-chain » (non vérifié, car le Rôle 5 n'a que des stubs), confiance 0,7.
+
+## Semaine 3 : l'agent passe par le serveur MCP (SolarGridMCP)
+- Comme le demande l'énoncé (agent -> MCP -> skills), l'agent appelle les 4 outils du contrat (forecast_peak_load, optimize_pump_schedule, prove_green_origin, settle_on_chain) par le serveur MCP du Rôle 2, en transport stdio.
+- agent/mcp_bridge.py fait le pont : le graphe LangGraph est synchrone, le client MCP est asynchrone. Une session MCP est ouverte dans un thread dédié (sa propre boucle asyncio) et réutilisée pour tous les appels d'une exécution, puis fermée.
+- Robustesse : si le serveur ne démarre pas ou cesse de répondre, l'agent repasse en appel direct des fonctions. Chaque appel est tracé dans mcp_tools_invoked avec son mode (mcp, direct, direct-secours). AGENT_MCP_MODE=direct force l'appel direct.
+- 27 tests passent sous Windows, dont un vrai serveur MCP stdio de test (agent/test_mcp_bridge.py). Le démarrage d'un sous-processus Python est lent sous Windows (environ 30 s pour la suite de tests).
+- Test réel : COMPLETED via MCP, les 4 outils avec mode = mcp ; pointe 98,3 % -> 40,5 % ; preuve et reçu encore en stub (Rôle 5).

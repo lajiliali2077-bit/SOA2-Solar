@@ -22,10 +22,16 @@ Choix validés avec l'équipe (étape 4, voir docs/notes_role4.md) :
   - Une seule preuve par exécution (un reçu par exécution) : nœud de l'anomalie s'il est planifié,
     sinon la pompe la plus puissante.
   - NetMeteringSettlement et CarbonCredit ne sont pas écrits ici (répartition entre rôles à valider).
-  - Étape 4 : les fonctions sont appelées directement ; le client MCP viendra à l'étape 5.
+
+Appel des outils (étape 5) : par défaut, l'agent passe par le serveur MCP SolarGridMCP (Rôle 2), comme
+le demande l'énoncé (agent -> MCP -> skills). Si le serveur ne démarre pas ou cesse de répondre, il
+repasse en appel direct des fonctions ; chaque appel est noté dans mcp_tools_invoked avec son mode
+("mcp", "direct" ou "direct-secours"). AGENT_MCP_MODE=direct (dans .env) force l'appel direct.
 """
 import importlib
 import hashlib
+import logging
+import os
 import sys
 import uuid
 from datetime import datetime
@@ -42,6 +48,9 @@ MAX_ATTEMPTS = len(HORIZONS_HOURS)
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
+
+log = logging.getLogger("agent")
+MCP_TOOLS = ("forecast_peak_load", "optimize_pump_schedule", "prove_green_origin", "settle_on_chain")
 
 
 class AgentState(TypedDict, total=False):
@@ -68,9 +77,11 @@ def build_graph(tools: dict):
     optimize_pump_schedule, prove_green_origin, settle_on_chain (fonctions)."""
 
     def call(state, name, *args):
-        result = tools[name](*args)
+        tool = tools[name]
+        result = tool(*args)
         stub = bool(isinstance(result, dict) and result.get("stub"))
-        state["tools_invoked"] = state.get("tools_invoked", []) + [{"tool": name, "mode": "direct", "stub": stub}]
+        mode = getattr(tool, "last_mode", "direct")
+        state["tools_invoked"] = state.get("tools_invoked", []) + [{"tool": name, "mode": mode, "stub": stub}]
         return result
 
     def load_anomaly(state):
@@ -218,6 +229,41 @@ def _node_quota(node_code: str) -> float:
     return ResourceNodePlot.objects.select_related("coop").get(node_code=node_code).coop.daily_quota_limit
 
 
+class McpTool:
+    """Appelle un outil par le serveur MCP ; en cas de panne du serveur, appelle la fonction directement."""
+
+    PARAMS = {
+        "forecast_peak_load": ("feeder_id", "horizon_hours"),
+        "optimize_pump_schedule": ("feeder_id", "forecast"),
+        "prove_green_origin": ("node_code", "period_start", "period_end", "green_kwh", "quota_kwh"),
+        "settle_on_chain": ("commitment_hash", "public_inputs"),
+    }
+
+    def __init__(self, session, name, direct):
+        self.session, self.name, self.direct = session, name, direct
+        self.last_mode = "mcp"
+
+    def __call__(self, *args):
+        from agent.mcp_bridge import McpUnavailable
+
+        try:
+            result = self.session.call(self.name, dict(zip(self.PARAMS[self.name], args)))
+            self.last_mode = "mcp"
+            return result
+        except McpUnavailable as exc:
+            log.warning("MCP indisponible pour %s (%s) : appel direct", self.name, exc)
+            self.last_mode = "direct-secours"
+            return self.direct(*args)
+
+
+def mcp_tools(session, direct: dict) -> dict:
+    """Mêmes outils que default_tools, mais les 4 outils du contrat passent par la session MCP."""
+    tools = dict(direct)
+    for name in MCP_TOOLS:
+        tools[name] = McpTool(session, name, direct[name])
+    return tools
+
+
 def default_tools() -> dict:
     return {
         "load_anomaly": _load_anomaly,
@@ -232,6 +278,25 @@ def default_tools() -> dict:
 # ---------------------------------------------------------------------------
 # Point d'entrée du contrat
 # ---------------------------------------------------------------------------
+def _invoke_graph(anomaly_id: int) -> dict:
+    """Exécute le graphe en passant par MCP si possible, sinon en appel direct."""
+    direct = default_tools()
+    if os.environ.get("AGENT_MCP_MODE", "mcp").lower() == "direct":
+        return build_graph(direct).invoke({"anomaly_id": anomaly_id})
+
+    from agent.mcp_bridge import McpSession, McpUnavailable
+
+    try:
+        session = McpSession().__enter__()
+    except McpUnavailable as exc:
+        log.warning("Serveur MCP indisponible (%s) : l'agent appelle les fonctions directement", exc)
+        return build_graph(direct).invoke({"anomaly_id": anomaly_id})
+    try:
+        return build_graph(mcp_tools(session, direct)).invoke({"anomaly_id": anomaly_id})
+    finally:
+        session.close()
+
+
 def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
     """Lance l'agent sur une anomalie et renvoie l'id de l'AgentLoopExecution."""
     from django.db import transaction
@@ -248,7 +313,7 @@ def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
         status="RUNNING",
     )
     try:
-        state = build_graph(default_tools()).invoke({"anomaly_id": anomaly_id})
+        state = _invoke_graph(anomaly_id)
     except Exception as exc:  # l'agent ne doit jamais laisser une exécution bloquée en RUNNING
         execution.status = "FAILED"
         execution.final_recommendation = f"Échec de l'agent : {type(exc).__name__}: {exc}"

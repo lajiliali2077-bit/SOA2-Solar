@@ -134,5 +134,38 @@ class OtherCasesTests(unittest.TestCase):
         self.assertEqual(len(receipt["tx_hash"]), 66)
 
 
+class FakeSession:
+    """Remplace la session MCP : enregistre les appels, ou simule un serveur en panne."""
+
+    def __init__(self, tools, broken=False):
+        self.tools, self.broken, self.calls = tools, broken, []
+
+    def call(self, name, arguments):
+        from agent.mcp_bridge import McpUnavailable
+
+        if self.broken:
+            raise McpUnavailable("serveur arrêté")
+        self.calls.append((name, arguments))
+        return self.tools[name](*arguments.values())
+
+
+class McpModeTests(unittest.TestCase):
+    def test_contract_tools_go_through_mcp_with_named_arguments(self):
+        direct, _ = make_tools([GOOD_PLAN])
+        session = FakeSession(direct)
+        state = run(ag.mcp_tools(session, direct))
+        self.assertEqual(state["status"], "COMPLETED")
+        self.assertEqual([t["mode"] for t in state["tools_invoked"]], ["mcp"] * 4)
+        self.assertEqual(session.calls[0], ("forecast_peak_load", {"feeder_id": 1, "horizon_hours": 24}))
+        self.assertEqual(set(session.calls[2][1]),
+                         {"node_code", "period_start", "period_end", "green_kwh", "quota_kwh"})
+
+    def test_falls_back_to_direct_call_when_server_breaks(self):
+        direct, _ = make_tools([GOOD_PLAN])
+        state = run(ag.mcp_tools(FakeSession(direct, broken=True), direct))
+        self.assertEqual(state["status"], "COMPLETED")
+        self.assertEqual([t["mode"] for t in state["tools_invoked"]], ["direct-secours"] * 4)
+
+
 if __name__ == "__main__":
     unittest.main()
