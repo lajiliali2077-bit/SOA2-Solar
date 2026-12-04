@@ -16,3 +16,7 @@
 ## Tests et carte
 - 16 tests automatiques (backend/tunisovereign_core/test_graphql.py) vérifient le filtrage par rôle, la courbe de charge, les anomalies, le plafond des listes, l'absence du champ de vérité terrain et l'exemption CSRF. Chaque test crée ses données dans une base temporaire : les données de démo ne sont pas modifiées.
 - Le dashboard affiche une carte des 4 gouvernorats : rouge si un feeder dépasse 92 %, vert sinon, gris si le gouvernorat n'est pas accessible avec le rôle connecté (démonstration visible du filtrage par rôle).
+
+## À faire une fois, après récupération de la branche du Rôle 5
+- Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
+- Détails : `docs/notes_role5.md` et `contracts/ZK_DESIGN.md`, §2.
