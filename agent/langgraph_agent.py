@@ -10,6 +10,11 @@ Graphe (StateGraph) :
     preuve d'origine verte ZK (Rôle 5) -> règlement on-chain (Rôle 5) -> COMPLETED
     après 3 échecs, ou preuve impossible -> ESCALATED (vers l'auditeur)
 
+Seconde entrée (darija) : run_agent_from_text(text) -> int. Le nœud d'entrée DarjaDialectParserSkill
+transforme la commande en intention (SHIFT_PUMPS, OVERLOAD_ALERT, STATUS_QUERY) et trouve le feeder du
+gouvernorat cité ; STATUS_QUERY s'arrête après la prévision (simple rapport) ; une commande non comprise
+est escaladée à un opérateur humain.
+
 Le graphe ne touche pas la base : les accès (lire l'anomalie, lire le quota) et les fonctions des
 coéquipiers lui sont passés dans `tools`. On peut donc le tester sans base (test_langgraph_agent.py).
 `run_agent` crée l'AgentLoopExecution liée à l'anomalie (RUNNING), exécute le graphe, puis
@@ -56,6 +61,8 @@ MCP_TOOLS = ("forecast_peak_load", "optimize_pump_schedule", "prove_green_origin
 
 class AgentState(TypedDict, total=False):
     anomaly_id: int
+    darja_text: str           # commande en darija (seconde entrée de l'agent)
+    intent: dict              # résultat de DarjaDialectParserSkill
     feeder_id: int
     node_code: str            # nœud de l'anomalie (None pour une surcharge de feeder)
     attempt: int              # 0, 1, 2
@@ -93,6 +100,41 @@ def build_graph(tools: dict):
         return {"feeder_id": info["feeder_id"], "node_code": info.get("node_code"),
                 "attempt": 0, "tools_invoked": [], "skills": []}
 
+    def parse_darja(state):
+        """Entrée darija : intention structurée, puis feeder du gouvernorat cité."""
+        intent = tools["parse_darja"](state["darja_text"])
+        update = {"intent": intent, "attempt": 0, "tools_invoked": [], "skills": ["DarjaDialectParserSkill"],
+                  "node_code": intent.get("node_code")}
+        if intent["intent"] != "UNKNOWN" and intent["governorate"]:
+            update["feeder_id"] = tools["feeder_of"](intent["governorate"])
+        return update
+
+    def route_entry(state):
+        return "parse_darja" if state.get("darja_text") else "load_anomaly"
+
+    def route_after_parse(state):
+        return "plan" if state.get("feeder_id") else "not_understood"
+
+    def not_understood(state):
+        intent = state["intent"]
+        missing = "l'intention" if intent["intent"] == "UNKNOWN" else "le gouvernorat (Tozeur, Kébili, Tataouine, Sfax)"
+        return {"status": "ESCALATED",
+                "recommendation": f"Commande darija non comprise : {missing} n'a pas été reconnu. "
+                                  f"Transmise à un opérateur humain."}
+
+    def route_after_forecast(state):
+        return "report_status" if (state.get("intent") or {}).get("intent") == "STATUS_QUERY" else "optimize"
+
+    def report_status(state):
+        fc = state["forecast"]
+        over = fc["peak_pct"] > PEAK_LIMIT_PCT
+        return {"status": "COMPLETED",
+                "recommendation": (f"État du feeder {state['feeder_id']} : pointe prévue {fc['peak_pct']} % sur "
+                                   f"{fc['horizon_hours']} h (seuil {PEAK_LIMIT_PCT} %), déficit prévu "
+                                   f"{fc.get('forecasted_deficit_24h_kwh', 0)} kWh. "
+                                   + ("Surcharge prévue : demandez « 7arrek el pompe lil 9ayla » pour décaler les pompes."
+                                      if over else "Aucune surcharge prévue."))}
+
     def llm(state, system, user, max_tokens=350):
         """Appel du LLM (outil "llm") ; None si le LLM est indisponible."""
         return tools["llm"](system, user, max_tokens)
@@ -102,8 +144,10 @@ def build_graph(tools: dict):
         default = ("1. Prévoir la charge du feeder sur 24 h. 2. Décaler les pompes vers la fenêtre solaire "
                    "09h-14h UTC. 3. Vérifier la pointe <= 92 % (3 tentatives au plus, sinon escalade). "
                    "4. Prouver l'origine verte (ZK) et ancrer le reçu on-chain.")
+        origin = (f"Commande darija « {state['darja_text'][:200]} » (intention {state['intent']['intent']})"
+                  if state.get("darja_text") else f"Anomalie {state.get('anomaly_id')}")
         text = llm(state, PLAN_SYSTEM,
-                   f"Anomalie {state['anomaly_id']} sur le feeder {state['feeder_id']}"
+                   f"{origin} sur le feeder {state['feeder_id']}"
                    f"{' (nœud ' + state['node_code'] + ')' if state.get('node_code') else ''}. "
                    f"Outils : forecast_peak_load, optimize_pump_schedule, prove_green_origin, settle_on_chain.",
                    200)
@@ -196,21 +240,24 @@ def build_graph(tools: dict):
         return {"status": "ESCALATED", "recommendation": f"Escalade vers l'auditeur : {reason}."}
 
     graph = StateGraph(AgentState)
-    for name, fn in [("load_anomaly", load_anomaly), ("plan", plan), ("forecast", forecast), ("optimize", optimize),
+    for name, fn in [("load_anomaly", load_anomaly), ("parse_darja", parse_darja),
+                     ("not_understood", not_understood), ("report_status", report_status), ("plan", plan), ("forecast", forecast), ("optimize", optimize),
                      ("explain", explain),
                      ("retry", retry), ("prove", prove), ("settle", settle),
                      ("nothing_to_do", nothing_to_do), ("escalate", escalate)]:
         graph.add_node(name, fn)
-    graph.add_edge(START, "load_anomaly")
+    graph.add_conditional_edges(START, route_entry, {"load_anomaly": "load_anomaly", "parse_darja": "parse_darja"})
     graph.add_edge("load_anomaly", "plan")
+    graph.add_conditional_edges("parse_darja", route_after_parse, {"plan": "plan", "not_understood": "not_understood"})
     graph.add_edge("plan", "forecast")
-    graph.add_edge("forecast", "optimize")
+    graph.add_conditional_edges("forecast", route_after_forecast,
+                                {"report_status": "report_status", "optimize": "optimize"})
     graph.add_conditional_edges("optimize", route_after_check,
                                 {"prove": "prove", "nothing_to_do": "nothing_to_do",
                                  "retry": "retry", "escalate": "escalate"})
     graph.add_edge("retry", "forecast")
     graph.add_conditional_edges("prove", route_after_prove, {"settle": "settle", "escalate": "escalate"})
-    for name in ("settle", "nothing_to_do", "escalate"):
+    for name in ("settle", "nothing_to_do", "escalate", "not_understood", "report_status"):
         graph.add_edge(name, "explain")
     graph.add_edge("explain", END)
     return graph.compile()
@@ -310,6 +357,19 @@ def mcp_tools(session, direct: dict) -> dict:
     return tools
 
 
+def _parse_darja(text):
+    from agent.skills.darja_parser import parse_darja
+
+    return parse_darja(text, llm=_llm_chat)
+
+
+def _feeder_of(governorate: str):
+    from tunisovereign_core.models import Feeder
+
+    feeder = Feeder.objects.filter(governorate=governorate).order_by("id").first()
+    return feeder.id if feeder else None
+
+
 def _llm_chat(system, user, max_tokens=350):
     from agent import llm
 
@@ -330,6 +390,8 @@ def default_tools() -> dict:
         "optimize_pump_schedule": _function("agent.skills.pump_optimizer", "optimize_pump_schedule"),
         "prove_green_origin": _function("agent.skills.zk_origin_prover", "prove_green_origin", _stub_prove),
         "settle_on_chain": _function("contracts.web3_zk_client", "settle_on_chain", _stub_settle),
+        "parse_darja": _parse_darja,
+        "feeder_of": _feeder_of,
         "llm": _llm_chat,
         "llm_name": _llm_name(),
     }
@@ -338,11 +400,11 @@ def default_tools() -> dict:
 # ---------------------------------------------------------------------------
 # Point d'entrée du contrat
 # ---------------------------------------------------------------------------
-def _invoke_graph(anomaly_id: int) -> dict:
+def _invoke_graph(initial: dict) -> dict:
     """Exécute le graphe en passant par MCP si possible, sinon en appel direct."""
     direct = default_tools()
     if os.environ.get("AGENT_MCP_MODE", "mcp").lower() == "direct":
-        return build_graph(direct).invoke({"anomaly_id": anomaly_id})
+        return build_graph(direct).invoke(initial)
 
     from agent.mcp_bridge import McpSession, McpUnavailable
 
@@ -350,18 +412,16 @@ def _invoke_graph(anomaly_id: int) -> dict:
         session = McpSession().__enter__()
     except McpUnavailable as exc:
         log.warning("Serveur MCP indisponible (%s) : l'agent appelle les fonctions directement", exc)
-        return build_graph(direct).invoke({"anomaly_id": anomaly_id})
+        return build_graph(direct).invoke(initial)
     try:
-        return build_graph(mcp_tools(session, direct)).invoke({"anomaly_id": anomaly_id})
+        return build_graph(mcp_tools(session, direct)).invoke(initial)
     finally:
         session.close()
 
 
 def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
-    """Lance l'agent sur une anomalie et renvoie l'id de l'AgentLoopExecution."""
-    from django.db import transaction
-    from tunisovereign_core.models import (AgentLoopExecution, AnomalyAndForecastEvent, OnChainZKReceipt,
-                                           PumpSchedule, ResourceNodePlot)
+    """Contrat 2.5 : lance l'agent sur une anomalie et renvoie l'id de l'AgentLoopExecution."""
+    from tunisovereign_core.models import AgentLoopExecution, AnomalyAndForecastEvent
 
     if not AnomalyAndForecastEvent.objects.filter(pk=anomaly_id).exists():
         raise ValueError(f"Anomalie introuvable : {anomaly_id}")
@@ -372,8 +432,34 @@ def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
         anomaly_id=anomaly_id,
         status="RUNNING",
     )
+    return _execute(execution, {"anomaly_id": anomaly_id})
+
+
+def run_agent_from_text(text: str, trigger_source: str = "Darja_Voice") -> int:
+    """Seconde entrée de l'agent : une commande en darija (texte). Renvoie l'id de l'AgentLoopExecution.
+
+    Destinée au point d'accès /api/v1/darja-intent/ (Rôle 2). L'exécution n'est liée à aucune anomalie.
+    """
+    from tunisovereign_core.models import AgentLoopExecution
+
+    if not text or not text.strip():
+        raise ValueError("Commande vide")
+    execution = AgentLoopExecution.objects.create(
+        thread_id=f"darja-{uuid.uuid4().hex[:12]}",
+        trigger_source=trigger_source,
+        darja_transcript=text.strip()[:2000],
+        status="RUNNING",
+    )
+    return _execute(execution, {"darja_text": text.strip()})
+
+
+def _execute(execution, initial: dict) -> int:
+    """Exécute le graphe pour une AgentLoopExecution déjà créée (RUNNING) et enregistre le résultat."""
+    from django.db import transaction
+    from tunisovereign_core.models import OnChainZKReceipt, PumpSchedule, ResourceNodePlot
+
     try:
-        state = _invoke_graph(anomaly_id)
+        state = _invoke_graph(initial)
     except Exception as exc:  # l'agent ne doit jamais laisser une exécution bloquée en RUNNING
         execution.status = "FAILED"
         execution.final_recommendation = f"Échec de l'agent : {type(exc).__name__}: {exc}"
@@ -388,18 +474,19 @@ def run_agent(anomaly_id: int, trigger_source: str = "gRPC_Anomaly") -> int:
         execution.confidence_score = confidence(state)
         execution.final_recommendation = state["recommendation"] + (
             f"\n\nExplication ({state['llm_model']}) : {state['llm_explanation']}" if state.get("llm_explanation") else "")
-        execution.parsed_intent_json = {**(execution.parsed_intent_json or {}),
+        execution.parsed_intent_json = {**(execution.parsed_intent_json or {}), **(state.get("intent") or {}),
                                         "agent_plan": state.get("agent_plan"), "llm_model": state.get("llm_model")}
         execution.save()
 
-        if state["status"] == "COMPLETED":
+        schedules = (state.get("plan") or {}).get("schedules", []) if state["status"] == "COMPLETED" else []
+        if schedules:
             nodes = {n.node_code: n for n in ResourceNodePlot.objects.filter(
-                node_code__in=[s["node_code"] for s in state["plan"]["schedules"]])}
+                node_code__in=[s["node_code"] for s in schedules])}
             PumpSchedule.objects.bulk_create([
                 PumpSchedule(node=nodes[s["node_code"]], agent_execution=execution,
                              start=datetime.fromisoformat(s["start"]), end=datetime.fromisoformat(s["end"]),
                              planned_kw=s["planned_kw"], status="PROPOSED")
-                for s in state["plan"]["schedules"]
+                for s in schedules
             ])
 
         proof, receipt = state.get("proof"), state.get("receipt")

@@ -45,6 +45,8 @@ def make_tools(plans, node_code=None, quota=400.0, real_zk=True, llm=None):
         "optimize_pump_schedule": optimize,
         "prove_green_origin": prove,
         "settle_on_chain": settle,
+        "parse_darja": __import__("agent.skills.darja_parser", fromlist=["parse_darja"]).parse_darja,
+        "feeder_of": lambda governorate: {"TOZEUR": 1, "SFAX": 4}.get(governorate),
         "llm": llm or (lambda system, user, max_tokens: None),   # sans LLM par défaut
         "llm_name": "groq/test-model" if llm else None,
     }
@@ -212,6 +214,38 @@ class LlmClientTests(unittest.TestCase):
             self.assertIsNone(llm.chat("s", "u"))
         with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_abc", "AGENT_LLM": "off"}):
             self.assertIsNone(llm.chat("s", "u"))
+
+
+class DarjaEntryTests(unittest.TestCase):
+    def run_text(self, text, plans=(GOOD_PLAN,)):
+        tools, calls = make_tools(list(plans))
+        return ag.build_graph(tools).invoke({"darja_text": text}), calls
+
+    def test_shift_pumps_command_runs_the_full_chain(self):
+        state, calls = self.run_text("ya khouya fi Tozeur el pompe t9ass el courant fil lil, 7arrakha lil 9ayla")
+        self.assertEqual(state["intent"]["intent"], "SHIFT_PUMPS")
+        self.assertEqual(state["feeder_id"], 1)
+        self.assertEqual(state["skills"][0], "DarjaDialectParserSkill")
+        self.assertEqual(state["status"], "COMPLETED")
+        self.assertIn("receipt", state)
+
+    def test_node_cited_in_command_gets_the_proof(self):
+        state, calls = self.run_text("décaler la pompe TOZ-002 vers midi")
+        self.assertEqual(calls["prove"][0][0], "TOZ-002")
+
+    def test_status_query_only_reports_the_forecast(self):
+        state, calls = self.run_text("chnowa el wadh3iya fi Sfax tawa ?")
+        self.assertEqual(state["status"], "COMPLETED")
+        self.assertEqual(calls["horizons"], [24])
+        self.assertNotIn("plan", state)          # pas d'optimisation
+        self.assertNotIn("receipt", state)
+        self.assertIn("pointe prévue 98.3 %", state["recommendation"])
+
+    def test_command_without_governorate_is_escalated(self):
+        state, calls = self.run_text("el pompe ma te5demch")
+        self.assertEqual(state["status"], "ESCALATED")
+        self.assertIn("gouvernorat", state["recommendation"])
+        self.assertEqual(calls["horizons"], [])
 
 
 if __name__ == "__main__":

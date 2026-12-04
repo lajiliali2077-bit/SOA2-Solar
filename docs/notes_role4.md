@@ -34,3 +34,10 @@
 - Sans clé, sans réseau ou en cas d'erreur HTTP, l'agent garde un plan et un texte déterministes et termine normalement (testé : erreur 404 sur un modèle non disponible pour le compte, exécution COMPLETED quand même).
 - Clé dans .env (GROQ_API_KEY, jamais commitée) ; GROQ_MODEL permet de changer de modèle ; AGENT_LLM=off coupe le LLM. Le plan et le modèle utilisé sont enregistrés dans parsed_intent_json.
 - Test réel : skills LLMPlanner et LLMExplainer présents, plan en 4 étapes rédigé par Groq, explication finale fidèle aux chiffres (98,3 % -> 40,5 %). 30 tests sans réseau.
+
+## Semaine 3 : entrée en darija (DarjaDialectParserSkill)
+- Seconde entrée de l'agent : run_agent_from_text(text) -> int (trigger_source « Darja_Voice », texte dans darja_transcript, intention dans parsed_intent_json). Le point d'accès /api/v1/darja-intent/ (Rôle 2) n'a qu'à l'appeler.
+- agent/skills/darja_parser.py reconnaît la darija écrite en arabizi (3 = ع, 7 = ح, 9 = ق : « 7arrakha lil 9ayla »), en arabe (« الضو يقص ») et en français : 3 intentions (SHIFT_PUMPS, OVERLOAD_ALERT, STATUS_QUERY), le gouvernorat (orthographes locales : gbeli, touzer...), un code de nœud (TOZ-002), l'urgence et le moment évoqué (soir ou fenêtre solaire).
+- Règles déterministes d'abord ; si l'intention ou le gouvernorat manque, Groq complète, mais seules les valeurs de la liste autorisée sont acceptées (le LLM ne peut rien inventer).
+- Dans le graphe, le parseur est le nœud d'entrée : intention -> feeder du gouvernorat -> même chaîne que pour une anomalie. STATUS_QUERY s'arrête après la prévision (rapport d'état) ; une commande non comprise est ESCALATED vers un opérateur humain.
+- Test réel : « ya khouya fi Tozeur el pompe t9ass el courant fil lil, 7arrakha lil 9ayla » -> SHIFT_PUMPS / TOZEUR, COMPLETED, pointe 98,3 % -> 40,5 %, 6 skills dans l'ordre (DarjaDialectParserSkill, LLMPlanner, prévision, optimisation, preuve ZK, LLMExplainer). 45 tests sans base ni réseau.
