@@ -168,3 +168,7 @@ Journal de travail pour les slides et la défense orale individuelle.
 - `run_agent` (Rôle 4) doit retourner l'identifiant de l'`AgentLoopExecution` et renseigner son champ `anomaly`, sinon l'idempotence de `agent_trigger.py` ne fonctionne pas. À confirmer avec Mouin.
 - Contrat gRPC de l'énoncé : flux client `StreamTelemetry` et champ de signature HMAC à vérifier.
 - Types d'anomalie de nœud : règles écrites d'après le simulateur ; à revoir si le simulateur change.
+
+## À faire une fois, après récupération de la branche du Rôle 5
+- Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
+- Détails : `docs/notes_role5.md` et `contracts/ZK_DESIGN.md`, §2.
