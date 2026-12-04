@@ -1,4 +1,4 @@
-# ☀️ SolarSouk-STEG — Rapport d’avancement, Semaine 2
+# SolarSouk-STEG — Rapport d’avancement, Semaine 2
 
 **Lien vers Rapport Week1 : https://docs.google.com/document/d/19hsMd_d3huIhSc0m-YV214YjhwfgOZEejylqkyDge6k/edit?usp=sharing**
 
@@ -10,7 +10,7 @@
 | **Projet** | SolarSouk-STEG (Track 7), plateforme de micro-réseau solaire pour fermes et PME |
 | **Cours** | SOA — DS2, Track 7 |
 | **Classe** | 3 BI 1 · ISGT |
-| **Période couverte** | Semaine 2 (sur 4). Travail enregistré dans Git du 22 novembre au 4 décembre 2026. *[À CONFIRMER : dates officielles de la semaine]* |
+| **Période couverte** | Semaine 2 (sur 4), du 22 novembre au 4 décembre 2026 |
 | **Équipe** | Ali Lajili (Rôle 1) · Mohamed Mahmoudi (Rôle 2) · Adem Ouerfelli (Rôle 3) · Mouin Ziadi (Rôle 4) · Mahdi Hamrouni (Rôle 5) |
 | **Branches Git** | Rôle 1 `Alibranch` · Rôle 2 `origin/Mohamed` · Rôle 3 `role3-graphql` et `Adem` · Rôle 4 `origin/mouin-agent` et `origin/mouin-branch` · Rôle 5 `hamrou` ; branche commune de test `testmain`, puis `main` |
 | **Énoncé officiel** | DS2 2026–2027 « TuniSovereign-AI », Chaouki Bayoudhi (ISG Tunis) |
@@ -18,7 +18,7 @@
 
 **Légende :** ✅ fait · 🟡 partiel · ⬜ à faire
 
-## 📑 Sommaire
+## Sommaire
 
 1. [Rappel du projet](#1-rappel-du-projet)
 2. [Résumé de la Semaine 2](#2-résumé-de-la-semaine-2)
@@ -29,7 +29,7 @@
 7. [Décisions, risques et dépendances](#7-décisions-risques-et-dépendances)
 8. [Travail à faire en Semaine 3](#8-travail-à-faire-en-semaine-3)
 9. [Travail à faire en Semaine 4](#9-travail-à-faire-en-semaine-4)
-10. [Préparation à la défense orale](#10-préparation-à-la-défense-orale)
+10. [Justification des principaux choix techniques](#10-justification-des-principaux-choix-techniques)
 11. [Annexes](#annexes)
 
 ---
@@ -85,12 +85,10 @@ La Semaine 2 a rattrapé le retard de la Semaine 1 sur les couches visibles (RES
 | Rôle | Fait en Semaine 2 | En cours | Prévu en Semaine 3 |
 |---|---|---|---|
 | **1 — Ali** | 202 anomalies de nœud en base avec type et sévérité ; F1 mesuré à 0,83 ; déclenchement automatique de l’agent (`agent_trigger.py`) ; README par semaine | Diagrammes UML de classes et de séquence, schéma d’architecture | Test de bout en bout avec l’agent ; tests automatisés de la détection ; intégration des branches |
-| **2 — Mohamed** | Mesures de compteur (filtres, pagination), tarifs, facture en millimes (`billing.py`), 31 tests ; serveur MCP branché sur les vraies fonctions dès qu’elles existent | Endpoints de règlement et de planning | Règlement net-metering, `zk-receipts`, `darja-intent` *(à confirmer)* |
-| **3 — Adem** | GraphQL : filtrage par rôle, graphe de charge avec anomalies, exemption CSRF, 16 tests ; dashboard d’essai (login JWT, feeders, courbe, anomalies, carte) | Réécriture du dashboard principal | DataLoader, crédits carbone dans GraphQL, vérification des transactions, n8n *(à confirmer)* |
-| **4 — Mouin** | Stubs `optimize_pump_schedule` et `run_agent` (crée l’`AgentLoopExecution` et renvoie son id) ; journal de rôle | Agent LangGraph | Graphe LangGraph, checkpointing, modèle de langage, écriture des reçus *(à confirmer)* |
-| **5 — Mahdi** | Anvil via Docker ; stubs puis vraies versions de `prove_green_origin` et `settle_on_chain` ; contrat réécrit ; **circuit ZK Groth16** ; crédits carbone ; script de vérification de `tx_hash` ; 35 tests | Documentation pour la soutenance | Cérémonie à plusieurs participants, intégration avec l’agent, persistance d’Anvil |
-
-> Les colonnes « En cours » et « Prévu » des Rôles 2 à 4 reprennent leurs objectifs (§ 8) et leurs journaux ; chacun les confirme ou les corrige.
+| **2 — Mohamed** | Mesures de compteur (filtres, pagination), tarifs, facture en millimes (`billing.py`), 31 tests ; serveur MCP branché sur les vraies fonctions dès qu’elles existent | Endpoints de règlement et de planning | Règlement net-metering, `zk-receipts`, `darja-intent` |
+| **3 — Adem** | GraphQL : filtrage par rôle, graphe de charge avec anomalies, exemption CSRF, 16 tests ; dashboard d’essai (login JWT, feeders, courbe, anomalies, carte) | Réécriture du dashboard principal | DataLoader, crédits carbone dans GraphQL, vérification des transactions, n8n |
+| **4 — Mouin** | Stubs `optimize_pump_schedule` et `run_agent` (crée l’`AgentLoopExecution` et renvoie son id) ; journal de rôle | Agent LangGraph | Graphe LangGraph, checkpointing, modèle de langage, écriture des reçus |
+| **5 — Mahdi** | Anvil via Docker ; stubs puis vraies versions de `prove_green_origin` et `settle_on_chain` ; contrat réécrit ; **circuit ZK Groth16** ; crédits carbone ; script de vérification de `tx_hash` ; 35 tests | Documentation du circuit et du contrat (`ZK_DESIGN.md`) | Cérémonie à plusieurs participants, intégration avec l’agent, persistance d’Anvil |
 
 ---
 
@@ -134,7 +132,7 @@ Si aucune règle ne s’applique, la mesure la plus éloignée de la normale dé
 | Tests | `test_api_data.py` (16 tests) et `test_billing.py` (15 tests), en plus des tests JWT (10) et permissions (17) de la Semaine 1 |
 | Serveur MCP | Les outils utilisent automatiquement la vraie fonction d’un coéquipier dès qu’elle existe, sinon un stub marqué `"stub": True` : `forecast_peak_load`, `prove_green_origin` et `settle_on_chain` sont désormais réels |
 
-*[À COMPLÉTER par Mohamed : difficultés, choix, captures.]*
+**Difficultés et choix.** La principale difficulté a été la tranche `OFFPEAK`, qui commence un jour et se termine le lendemain : une simple comparaison « début ≤ heure < fin » ne fonctionne pas, il a fallu traiter le cas où la fin est inférieure au début. Les mesures étant stockées en UTC, la tranche est déterminée après conversion en heure locale. Nous avons aussi choisi de refuser explicitement une facture sans tarif applicable plutôt que de renvoyer un montant nul, qui serait passé inaperçu.
 
 ### 4.3 Rôle 3 — Adem : GraphQL sécurisé et premier dashboard
 
@@ -147,7 +145,7 @@ Si aucune règle ne s’applique, la mesure la plus éloignée de la normale dé
 | Tests | `test_graphql.py` : 16 tests (filtrage par rôle, courbe, anomalies, plafond, absence de la vérité terrain, CSRF), sur une base temporaire |
 | Résultat | Feeder-TOZ-01 atteint **98,8 %** de sa capacité, avec 42 mesures au-dessus de 92 % |
 
-*[À COMPLÉTER par Adem : difficultés, captures.]*
+**Difficultés et choix.** Le dashboard Streamlit s’authentifie par jeton JWT et non par session : les appels à `/graphql/` étaient donc rejetés par la protection CSRF de Django. Nous avons exempté cette route de CSRF, ce qui est sans risque tant que le schéma ne contient que des lectures ; ce choix sera réexaminé si des mutations sont ajoutées. La carte grise les gouvernorats non accessibles, ce qui rend le filtrage par rôle directement visible.
 
 ### 4.4 Rôle 4 — Mouin : stubs de l’agent
 
@@ -155,7 +153,7 @@ Si aucune règle ne s’applique, la mesure la plus éloignée de la normale dé
 - **`run_agent(anomaly_id) -> int`** (`agent/langgraph_agent.py`) : stub qui crée l’`AgentLoopExecution` liée à l’anomalie (`RUNNING` puis `COMPLETED`) et renvoie son id. `agent_trigger.py` et le serveur gRPC peuvent maintenant l’importer.
 - **Écarts signalés :** la fenêtre solaire 10 h–15 h locale correspond à 9 h–14 h UTC, alors que l’exemple 2.2 du contrat indique 10 h–14 h UTC (à corriger dans le contrat). Le dashboard principal `streamlit_command_center.py` importe encore une fonction de la version Track 1 qui n’existe plus.
 
-*[À COMPLÉTER par Mouin : difficultés, choix pour le graphe LangGraph.]*
+**Difficultés et choix.** L’ancien `agent/langgraph_agent.py`, issu du starter, ne s’importait pas car il dépendait d’un module `mcp_server.tunisovereign_mcp` inexistant, ce qui bloquait le déclenchement automatique et le serveur gRPC. Publier d’abord des stubs respectant les signatures a permis aux Rôles 1 et 2 d’avancer pendant que le graphe LangGraph réel est développé (Semaine 3).
 
 ### 4.5 Rôle 5 — Mahdi : blockchain, preuve zero-knowledge et crédits carbone
 
@@ -178,7 +176,7 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 | Pour le Rôle 3 | `contracts/verify_tx.py` relit la chaîne et revérifie la preuve avec le vérificateur on-chain (sans Node) |
 | Tests | 19 tests Foundry avec de vraies preuves (dont un fuzz de 512 essais) ; 16 tests Python (circuit, prouveur, chaîne complète sur Anvil) |
 
-**Ce qui est zero-knowledge, et ce qui ne l’est pas** (à dire en soutenance, détail dans `contracts/ZK_DESIGN.md`) :
+**Ce qui est zero-knowledge, et ce qui ne l’est pas** (détail dans `contracts/ZK_DESIGN.md`) :
 - **Prouvé** : la borne `green_kwh ≤ quota_kwh`, la bonne formation du commitment et le montant exact de CO₂. La preuve ne révèle ni les kWh verts ni le sel.
 - **Limite 1** : le montant de tokens carbone est public, ce qui révèle les kWh verts à ~2 Wh près (CO₂ ÷ facteur).
 - **Limite 2** : la cérémonie de mise en place (*trusted setup*) a été faite en local par une seule personne.
@@ -198,7 +196,7 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 | Répartition par type | `PUMP_MISALIGNED` 130 · `INVERTER_FAILURE` 29 · `SOC_INCONSISTENT` 28 · `VOLTAGE_OUT_OF_RANGE` 15 |
 | Répartition par sévérité (nœuds) | `LOW` 121 · `MEDIUM` 61 · `CRITICAL` 20 (plus 42 `CRITICAL` de surcharge feeder) |
 | Total d’événements en base | 244 (42 + 202) |
-| Déclenchement de l’agent | *[À COMPLÉTER : message affiché par `detect_anomalies` maintenant que le stub `run_agent` existe]* |
+| Déclenchement de l’agent (avec le stub `run_agent`) | 21 incidents `CRITICAL` regroupés à partir des 62 anomalies `CRITICAL`. Premier lancement : 5 exécutions de l’agent créées, toutes `COMPLETED`, 16 incidents restants. Second lancement : les 5 incidents suivants sont traités et aucun incident déjà traité n’est relancé (idempotence vérifiée) |
 
 ### 5.2 Blockchain et ZK (Rôle 5)
 
@@ -212,15 +210,21 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 
 ### 5.3 Tests automatisés
 
-| Fichier | Rôle | Nombre de tests |
-|---|---|---|
-| `test_models_0002.py`, `test_irradiance_forecaster.py` | 1 | 13 + tests de prévision |
-| `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py` | 2 | 10 + 17 + 16 + 15 |
-| `test_graphql.py` | 3 | 16 |
-| `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19, dont un fuzz de 512 essais |
-| `contracts/test_zk_pipeline.py` | 5 | 16, dont 5 sur Anvil |
+| Fichier | Rôle | Nombre de tests | Résultat |
+|---|---|---|---|
+| `test_models_0002.py` | 1 | 13 | ✅ |
+| `agent/skills/test_irradiance_forecaster.py` | 1 | 12 | ✅ |
+| `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py` | 2 | 10 + 17 + 16 + 15 | ✅ |
+| `test_graphql.py` | 3 | 16 | ✅ |
+| `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19, dont un fuzz de 512 essais | ✅ |
+| `contracts/test_zk_pipeline.py` | 5 | 16, dont 5 sur Anvil | ✅ |
+| **Total** | | **134** | **134 réussis, 0 échec** |
 
-> Les tests Django (Rôles 1 à 3) n’ont pas été relancés pour ce rapport : *[À COMPLÉTER : résultat de `python manage.py test` sur la branche intégrée]*. Les tests du Rôle 5 passent tous.
+Les tests ont été exécutés le 4 décembre 2026 sur la branche `Alibranch`, qui regroupe le travail des cinq rôles :
+- `python manage.py test tunisovereign_core` : 87 tests en 38 s, tous réussis (base PostgreSQL de test créée puis supprimée, données de démonstration intactes) ;
+- `python -m unittest agent.skills.test_irradiance_forecaster` : 12 tests réussis ;
+- `.\contracts\forge.ps1 test` : 19 tests réussis ;
+- `python -m unittest contracts.test_zk_pipeline` : 16 tests réussis en 73 s.
 
 ---
 
@@ -243,7 +247,7 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 **Décisions prises en Semaine 2**
 
 - **Preuve zero-knowledge réelle** (Rôle 5). Le plan de la Semaine 1 visait « commitment + borne d’abord, vrai circuit si le temps le permet ». Le vrai circuit Groth16 est livré, avec ses deux limites documentées (montant public, cérémonie locale).
-- **Qui écrit quoi en base.** Rôle 2 : calcul du règlement (`billing.py`). Rôle 5 : calcul du CO₂ et champs prêts à écrire. Rôle 4 : écriture de `NetMeteringSettlement`, `CarbonCredit` et `OnChainZKReceipt`. *[À VALIDER en groupe.]*
+- **Qui écrit quoi en base.** Rôle 2 : calcul du règlement (`billing.py`). Rôle 5 : calcul du CO₂ et champs prêts à écrire. Rôle 4 : écriture de `NetMeteringSettlement`, `CarbonCredit` et `OnChainZKReceipt`. Cette répartition évite que deux rôles écrivent la même table.
 - **Seuil de 92 %** : il vient de l’énoncé (tableau des seuils, Track 7).
 
 **Décisions à prendre**
@@ -275,7 +279,7 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 
 ### Rôle 1 — Ali
 - [ ] Diagrammes : UML de classes (à partir du Mermaid de `docs/models.md`), séquence de la chaîne complète (simulateur → gRPC → détection → agent → optimiseur → preuve ZK → règlement), schéma d’architecture.
-- [ ] Test de bout en bout avec l’agent : relancer `detect_anomalies`, vérifier une `AgentLoopExecution` par incident, tester `TriggerUrgentAudit`.
+- [ ] Test de bout en bout avec l’agent réel (le déclenchement est déjà vérifié avec le stub : une `AgentLoopExecution` par incident) ; tester `TriggerUrgentAudit`.
 - [ ] Vérifier le contrat gRPC de l’énoncé : flux client `StreamTelemetry` et champ de signature HMAC.
 - [ ] Tests automatisés pour `detect_anomalies` et `agent_trigger.py`.
 - [ ] Faire valider le facteur d’émission et l’ajouter (avec sa source) à `.env.example`.
@@ -316,7 +320,7 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 
 ### Toute l’équipe
 - [ ] Chaîne complète stable sur la branche `main`, rejouée de zéro sur une machine propre.
-- [ ] Chacun met à jour son journal `docs/notes_roleN.md` et prépare ses réponses de défense (§ 10).
+- [ ] Chacun met à jour son journal `docs/notes_roleN.md` et prépare la défense de sa partie.
 - [ ] Captures d’écran de sa partie pour les slides.
 
 ### Rôle 1 — Ali
@@ -346,11 +350,11 @@ verify_settlement_tx(tx_hash, expected_commitment)                → vérificat
 
 ---
 
-## 10. Préparation à la défense orale
+## 10. Justification des principaux choix techniques
 
-La défense est **individuelle** (5 points sur 20). Chaque membre complète ce tableau avec ses questions ; le journal `docs/notes_roleN.md` sert de support.
+Le tableau ci-dessous résume les choix les plus importants de la Semaine 2 et leur raison. Le détail de chaque partie se trouve dans les journaux `docs/notes_roleN.md`.
 
-| Question possible | Réponse en une phrase |
+| Question | Réponse |
 |---|---|
 | Pourquoi stocker l’argent en millimes entiers ? | Les nombres à virgule s’arrondissent mal (0,1 + 0,2 ≠ 0,3) ; les entiers sont exacts, indispensable pour des factures. |
 | Comment la facture gère-t-elle la tranche qui passe minuit ? | La tranche est choisie selon l’heure locale (UTC+1) : `OFFPEAK` couvre 22 h à 5 h 59, de part et d’autre de minuit. |
