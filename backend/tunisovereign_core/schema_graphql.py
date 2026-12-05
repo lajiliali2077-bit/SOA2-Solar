@@ -3,14 +3,15 @@ Schéma GraphQL de SolarSouk-STEG (Rôle 3).
 Les données renvoyées dépendent du rôle de l'utilisateur connecté
 (session Django ou jeton JWT).
 
-Semaine 3 : ajout des exécutions de l'agent, des reçus on-chain, des règlements
-net-metering et des crédits carbone.
+Semaine 3 : exécutions de l'agent, reçus on-chain, règlements net-metering,
+crédits carbone, et prévention des requêtes N+1 (utilisateur mis en cache pour la
+requête, nœuds des feeders préchargés en une seule requête).
 """
 from typing import List, Optional
 
 import strawberry
 import strawberry_django
-from django.db.models import Q, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.db.models.functions import TruncMonth
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from strawberry import auto
@@ -33,16 +34,26 @@ def clamp(limit: int) -> int:
 # Utilisateur courant et règles de visibilité par rôle
 # ---------------------------------------------------------------------------
 def current_user(info: Info):
-    """Session Django d'abord (GraphiQL après connexion à /admin/), sinon jeton JWT."""
+    """
+    Session Django d'abord (GraphiQL après connexion à /admin/), sinon jeton JWT.
+
+    Le résultat est mis en cache sur la requête : sans cela, chaque résolveur imbriqué
+    (par exemple un par feeder) relirait l'utilisateur en base, ce qui multiplie les requêtes.
+    """
     request = info.context.request
+    if hasattr(request, "_graphql_user"):
+        return request._graphql_user
+
     user = getattr(request, "user", None)
-    if user is not None and user.is_authenticated:
-        return user
-    try:
-        result = JWTAuthentication().authenticate(request)
-    except Exception:
-        return None
-    return result[0] if result else None
+    if user is None or not user.is_authenticated:
+        try:
+            result = JWTAuthentication().authenticate(request)
+        except Exception:
+            result = None
+        user = result[0] if result else None
+
+    request._graphql_user = user
+    return user
 
 
 def visible_feeders(user):
@@ -69,6 +80,13 @@ def visible_nodes(user):
     if user.role == Role.COOP_MEMBER:
         return qs.filter(owner=user)
     return qs.none()
+
+
+def feeders_with_nodes(user):
+    """Feeders visibles, avec leurs nœuds visibles préchargés en une seule requête."""
+    return visible_feeders(user).prefetch_related(
+        Prefetch("nodes", queryset=visible_nodes(user), to_attr="prefetched_visible_nodes")
+    )
 
 
 def visible_readings(user):
@@ -157,7 +175,10 @@ class FeederType:
 
     @strawberry_django.field
     def nodes(self, info: Info) -> List[NodeType]:
-        # Seuls les nœuds visibles par l'utilisateur connecté
+        # Nœuds visibles, déjà préchargés par la requête parente (une requête pour tous les feeders)
+        prefetched = getattr(self, "prefetched_visible_nodes", None)
+        if prefetched is not None:
+            return prefetched
         return list(visible_nodes(current_user(info)).filter(feeder=self))
 
 
@@ -284,11 +305,11 @@ class Query:
 
     @strawberry.field
     def feeders(self, info: Info) -> List[FeederType]:
-        return list(visible_feeders(current_user(info)))
+        return list(feeders_with_nodes(current_user(info)))
 
     @strawberry.field
     def feeder(self, info: Info, id: int) -> Optional[FeederType]:
-        return visible_feeders(current_user(info)).filter(pk=id).first()
+        return feeders_with_nodes(current_user(info)).filter(pk=id).first()
 
     @strawberry.field
     def telemetry_readings(
