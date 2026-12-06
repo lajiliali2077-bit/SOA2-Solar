@@ -457,6 +457,51 @@ def panel_chain(token: str):
 
 
 # ---------------------------------------------------------------------------
+# Panneau : console interactive de l'agent (en attente de darja-intent, Rôle 2)
+# ---------------------------------------------------------------------------
+@guarded
+def panel_console(token: str):
+    endpoint = os.getenv("DARJA_INTENT_URL", "").strip()
+    if not endpoint:
+        st.info(
+            "Endpoint `darja-intent` (Rôle 2) pas encore disponible sur le backend. "
+            "Dès que Mohamed aura livré la route et son format JSON, la console "
+            "l'appellera en POST avec votre jeton JWT puis relira `agentRuns`."
+        )
+
+    prompt = st.text_area(
+        "Message opérateur (darija ou français)",
+        placeholder="Ex. : Surcharge sur Feeder-TOZ-01, quelle action recommander ?",
+        key="console_prompt",
+    )
+    if st.button("Envoyer à l'agent", key="console_send", disabled=not endpoint):
+        if prompt.strip():
+            r = requests.post(
+                f"{BASE_URL}{endpoint}",
+                json={"message": prompt.strip()},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=30,
+            )
+            if r.status_code == 404:
+                st.warning("Endpoint pas encore disponible (HTTP 404).")
+            else:
+                r.raise_for_status()
+                st.json(r.json())
+                st.cache_data.clear()
+
+    st.markdown("---")
+    st.markdown("**Dernières exécutions de l'agent (GraphQL)**")
+    runs = graphql(
+        "{ agentRuns(limit: 5) { threadId status triggerSource confidenceScore createdAt } }",
+        token,
+    )["agentRuns"]
+    if not runs:
+        st.caption("Aucune exécution de l'agent visible pour ce compte pour l'instant.")
+    else:
+        st.dataframe(runs)
+
+
+# ---------------------------------------------------------------------------
 # Programme principal
 # ---------------------------------------------------------------------------
 try:
@@ -478,8 +523,15 @@ except Exception as error:  # noqa: BLE001
     st.error(f"Erreur : {error}")
     st.stop()
 
-tab_map, tab_load, tab_anomalies, tab_agent, tab_chain = st.tabs(
-    ["Carte et feeders", "Charge d'un feeder", "Anomalies", "Agent", "Transactions on-chain"]
+tab_map, tab_load, tab_anomalies, tab_agent, tab_chain, tab_console = st.tabs(
+    [
+        "Carte et feeders",
+        "Charge d'un feeder",
+        "Anomalies",
+        "Agent",
+        "Transactions on-chain",
+        "Console de l'agent",
+    ]
 )
 with tab_map:
     panel_map(feeders, token)
@@ -491,3 +543,5 @@ with tab_agent:
     panel_agent(token)
 with tab_chain:
     panel_chain(token)
+with tab_console:
+    panel_console(token)

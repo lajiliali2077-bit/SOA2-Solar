@@ -25,3 +25,10 @@
 - Workflow `workflows/solarsouk_n8n_critical_alert.json` : Webhook `POST /webhook/solarsouk-critical-alert`, filtre `If` (`severity == "CRITICAL"`), puis envoi Telegram (gouvernorat, feeder, type, pic %, heure UTC, `anomaly_id`).
 - Le jeton du bot Telegram reste uniquement dans les identifiants n8n (aucun secret dans le JSON exporté).
 - Testé avec `curl` sur l'URL de production : alerte `CRITICAL` reçue sur Telegram, alerte `LOW` filtrée.
+
+## Semaine 3 : GraphQL (agent, on-chain, N+1) et dashboard
+- Nouveaux types GraphQL dans `backend/tunisovereign_core/schema_graphql.py` : `AgentRunType`, `ReceiptType`, `CarbonCreditType`, `SettlementType`, `CarbonSummaryRowType`. Un membre de coopérative voit ses nœuds, ses règlements, ses crédits et ses reçus, mais pas la courbe de charge d'un feeder ni la trace de l'agent.
+- Prévention des requêtes N+1 : `current_user` met l'utilisateur en cache sur `request._graphql_user`, et `feeders_with_nodes` précharge les nœuds visibles en une seule requête via `Prefetch(..., to_attr="prefetched_visible_nodes")`. Ce mécanisme remplace le `DataLoader` asynchrone de Strawberry, notre vue Django `GraphQLView` étant synchrone.
+- Tests : 27 tests passent (`test_graphql.py`, `test_graphql_week3.py`, `test_graphql_nplus1.py`).
+- Dashboard `dashboard/streamlit_command_center.py` à 6 onglets : Carte et feeders, Charge d'un feeder, Anomalies, Agent, Transactions on-chain et Console de l'agent (en attente de l'endpoint `darja-intent` du Rôle 2 via `DARJA_INTENT_URL`).
+- Vérification on-chain : `verify_settlement_tx` relit directement Anvil ; si `checks` est vide (Anvil injoignable, contrat absent ou `tx_hash` introuvable après redémarrage), le dashboard affiche « Non vérifiable ».
