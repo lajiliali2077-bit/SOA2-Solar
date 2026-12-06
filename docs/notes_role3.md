@@ -20,3 +20,8 @@
 ## À faire une fois, après récupération de la branche du Rôle 5
 - Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
 - Détails : `docs/notes_role5.md` et `contracts/ZK_DESIGN.md`, §2.
+
+## Semaine 3 : workflow n8n (alerte Telegram)
+- Workflow `workflows/solarsouk_n8n_critical_alert.json` : Webhook `POST /webhook/solarsouk-critical-alert`, filtre `If` (`severity == "CRITICAL"`), puis envoi Telegram (gouvernorat, feeder, type, pic %, heure UTC, `anomaly_id`).
+- Le jeton du bot Telegram reste uniquement dans les identifiants n8n (aucun secret dans le JSON exporté).
+- Testé avec `curl` sur l'URL de production : alerte `CRITICAL` reçue sur Telegram, alerte `LOW` filtrée.
