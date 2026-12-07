@@ -19,6 +19,8 @@ Semaine 3 :
   POST /api/v1/darja-intent/  commande en darija -> agent LangGraph (run_agent_from_text, Rôle 4)
   GET  /api/v1/zk-receipts/   et /api/v1/zk-receipts/<id>/   reçus on-chain (preuve ZK + tx_hash)
   GET  /api/v1/settlements/   et /api/v1/settlements/<id>/   règlements net-metering (+ crédit carbone)
+  GET  /api/v1/pump-schedules/ et /<id>/                     plannings de pompes proposés par l'agent
+Référence complète : docs/api_rest.md
 """
 import logging
 import sys
@@ -44,6 +46,7 @@ from .models import (
     CooperativeUnit,
     NetMeteringSettlement,
     OnChainZKReceipt,
+    PumpSchedule,
     ResourceNodePlot,
     StakeholderUser,
     Tariff,
@@ -58,6 +61,7 @@ from .permissions import (
     anomalies_visible_to,
     cooperatives_visible_to,
     nodes_visible_to,
+    pump_schedules_visible_to,
     readings_visible_to,
     receipts_visible_to,
     settlements_visible_to,
@@ -398,6 +402,50 @@ class SettlementViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, RoleSc
         return queryset
 
 
+class PumpScheduleSerializer(serializers.ModelSerializer):
+    node_code = serializers.CharField(source="node.node_code", read_only=True)
+
+    class Meta:
+        model = PumpSchedule
+        fields = ["id", "node", "node_code", "agent_execution", "start", "end", "planned_kw", "status", "created_at"]
+
+
+class PumpScheduleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, RoleScopedViewSet):
+    """
+    Plannings de pompes proposés par l'agent (lecture seule). Filtres : ?node=TOZ-001 &status=PROPOSED
+    &agent_execution=<id> &from=... &to=... (sur le début du créneau, to exclu). Heures en UTC.
+    Le membre de coopérative voit les créneaux de SES pompes : c'est l'information utile à l'agriculteur.
+    """
+
+    queryset = PumpSchedule.objects.select_related("node").order_by("-start", "node__node_code")
+    serializer_class = PumpScheduleSerializer
+
+    def visible_to(self, user):
+        return pump_schedules_visible_to(user)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != "list":
+            return queryset
+        params = self.request.query_params
+        if params.get("node"):
+            queryset = queryset.filter(node__node_code=params["node"])
+        schedule_status = params.get("status")
+        if schedule_status:
+            if schedule_status not in PumpSchedule.Status.values:
+                raise serializers.ValidationError({"status": f"Valeurs possibles : {PumpSchedule.Status.values}"})
+            queryset = queryset.filter(status=schedule_status)
+        if params.get("agent_execution"):
+            if not params["agent_execution"].isdigit():
+                raise serializers.ValidationError({"agent_execution": "Identifiant entier attendu"})
+            queryset = queryset.filter(agent_execution_id=int(params["agent_execution"]))
+        if params.get("from"):
+            queryset = queryset.filter(start__gte=parse_instant(params["from"], "from"))
+        if params.get("to"):
+            queryset = queryset.filter(start__lt=parse_instant(params["to"], "to"))
+        return queryset
+
+
 # ---------------------------------------------------------------------------
 # 6. Semaine 3 : commande en darija -> agent LangGraph (Rôle 4)
 # ---------------------------------------------------------------------------
@@ -531,3 +579,4 @@ router.register("tariffs", TariffViewSet, basename="tariff")
 router.register("anomalies", AnomalyViewSet, basename="anomaly")
 router.register("zk-receipts", ReceiptViewSet, basename="zk-receipt")
 router.register("settlements", SettlementViewSet, basename="settlement")
+router.register("pump-schedules", PumpScheduleViewSet, basename="pump-schedule")

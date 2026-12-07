@@ -173,3 +173,49 @@ class BillTests(BillingBase):
         self.mesures(utc(10, 9), [4])
         self.assertEqual(compute_bill(self.node, utc(9, 9), utc(9, 10))["net_amount_millimes"], 200)
         self.assertEqual(compute_bill(self.node, utc(10, 9), utc(10, 10))["net_amount_millimes"], 250)
+
+class SettlementAmountsTests(BillingBase):
+    """Semaine 3 : montants prêts pour NetMeteringSettlement (écrit par le Rôle 4)."""
+
+    def test_noms_des_champs_du_modele_et_valeurs(self):
+        from .billing import settlement_amounts
+
+        self.mesures(utc(10, 9), [4.0, -2.0])  # 10:00 locale (DAY) : 1 kWh importé, 0,5 kWh exporté
+        montants = settlement_amounts(self.node, utc(10, 9), utc(10, 10))
+        self.assertEqual(montants, {
+            "imported_kwh": 1.0, "exported_kwh": 0.5,
+            "import_cost_millimes": 200, "export_credit_millimes": 65, "net_amount_millimes": 135,
+        })
+
+    def test_ecriture_reelle_et_recalcul_sans_doublon(self):
+        """Le dictionnaire s'écrit tel quel (contrainte net = import - export) ; un recalcul met à jour la ligne."""
+        from .billing import settlement_amounts
+        from .models import NetMeteringSettlement
+
+        debut, fin = utc(11, 9), utc(11, 11)
+        reglement, cree = NetMeteringSettlement.objects.update_or_create(
+            node=self.node, period_start=debut, period_end=fin,
+            defaults={**settlement_amounts(self.node, debut, fin), "status": "PENDING"},
+        )
+        self.assertTrue(cree)
+        self.assertEqual(reglement.net_amount_millimes, 0)  # période planifiée : pas encore de mesure
+
+        self.mesures(debut, [8.0] * 8)  # les mesures arrivent : 8 kW x 2 h = 16 kWh
+        reglement, cree = NetMeteringSettlement.objects.update_or_create(
+            node=self.node, period_start=debut, period_end=fin,
+            defaults={**settlement_amounts(self.node, debut, fin), "status": "SETTLED"},
+        )
+        self.assertFalse(cree)
+        self.assertEqual(NetMeteringSettlement.objects.count(), 1)
+        self.assertEqual(reglement.imported_kwh, 16.0)
+        self.assertEqual(reglement.net_amount_millimes, 3200)
+
+    def test_periode_complete(self):
+        from .billing import period_is_complete
+
+        debut, fin = utc(12, 9), utc(12, 10)
+        self.assertFalse(period_is_complete(self.node, debut, fin))
+        self.mesures(debut, [1.0, 1.0, 1.0])
+        self.assertFalse(period_is_complete(self.node, debut, fin))
+        self.mesures(utc(12, 9, 45), [1.0])
+        self.assertTrue(period_is_complete(self.node, debut, fin))

@@ -28,6 +28,7 @@ from .models import (
     Feeder,
     NetMeteringSettlement,
     OnChainZKReceipt,
+    PumpSchedule,
     ResourceNodePlot,
     StakeholderUser,
     TelemetryReading,
@@ -130,6 +131,11 @@ def agent_runs_visible_to(user):
             | Q(pump_schedules__node__feeder__governorate=gov)
         ).distinct()
     return runs.none()
+
+
+def pump_schedules_visible_to(user):
+    """Plannings de pompes proposés par l'agent : ceux des nœuds que la personne peut voir (le membre voit les siens)."""
+    return PumpSchedule.objects.filter(node__in=nodes_visible_to(user))
 
 
 def settlements_visible_to(user):

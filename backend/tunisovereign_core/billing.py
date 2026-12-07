@@ -15,6 +15,9 @@ Choix importants (à pouvoir expliquer en soutenance) :
   UNE seule fois par ligne de facture (demi vers le haut). Le total est la somme des
   lignes arrondies : la facture "tombe juste".
 - Aucun tarif applicable -> erreur explicite, jamais un montant à 0 silencieux.
+
+Pour écrire un NetMeteringSettlement (Rôle 4) : settlement_amounts(node, start, end) renvoie les montants
+avec les noms exacts des champs du modèle ; period_is_complete(...) dit si on peut passer en SETTLED.
 """
 from datetime import timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
@@ -127,3 +130,37 @@ def compute_bill(node, start, end):
         "total_export_credit_millimes": total_credit,
         "net_amount_millimes": total_cout - total_credit,  # négatif = la personne est créditée
     }
+
+
+def settlement_amounts(node, start, end):
+    """
+    Montants d'un NetMeteringSettlement, avec EXACTEMENT les noms des champs du modèle (Semaine 3).
+
+    Pour le Rôle 4, qui écrit la table (décision « qui écrit quoi », docs/models.md) :
+
+        NetMeteringSettlement.objects.update_or_create(
+            node=node, period_start=start, period_end=end,
+            defaults={**settlement_amounts(node, start, end), "status": statut},
+        )
+
+    - net_amount_millimes = import_cost_millimes - export_credit_millimes : la contrainte en base est respectée.
+    - Période sans mesure (fenêtre planifiée du lendemain) : tout à 0 ; on recalcule plus tard avec la même
+      fonction (update_or_create sur la même clé, donc sans doublon).
+    - Lève BillingError si une mesure n'a aucun tarif applicable.
+    """
+    bill = compute_bill(node, start, end)
+    return {
+        "imported_kwh": bill["total_import_kwh"],
+        "exported_kwh": bill["total_export_kwh"],
+        "import_cost_millimes": bill["total_import_cost_millimes"],
+        "export_credit_millimes": bill["total_export_credit_millimes"],
+        "net_amount_millimes": bill["net_amount_millimes"],
+    }
+
+
+def period_is_complete(node, start, end):
+    """Vrai si toutes les mesures GRID_NET_KW de la période sont arrivées : le règlement peut passer en SETTLED."""
+    arrivees = TelemetryReading.objects.filter(
+        node=node, metric_type=TelemetryReading.MetricType.GRID_NET_KW, timestamp__gte=start, timestamp__lt=end
+    ).count()
+    return arrivees >= int((end - start) // STEP)

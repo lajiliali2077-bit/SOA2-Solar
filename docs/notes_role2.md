@@ -31,10 +31,27 @@
 - **Essai de bout en bout par HTTP** (7 décembre, `runserver`, Anvil lancé, connexion JWT réelle en `auditeur_tozeur`) : « 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla » → **201 en 18 s**, `SHIFT_PUMPS` / `TOZEUR` / `TOZ-002`, `COMPLETED`, confiance 0,9 ; les 4 outils en `mode = mcp` ; pointe prévue 98,3 % → 40,5 % (TOZ-001 10 h–12 h UTC, TOZ-002 12 h–14 h UTC) ; preuve Groth16 pour TOZ-002 ; `tx_hash` `0x7d103e56…16ecc0` (bloc 24), `is_verified_on_chain = true`. Le reçu apparaît dans `GET /api/v1/zk-receipts/`. Vérification indépendante `contracts\verify_tx.py ... --commitment ...` : **7 contrôles sur 7** (dont `groth16_proof_valid` et `commitment_matches_db`), 10 296 g de TSCO2 émis (facteur 0,468).
 - **Limites** : si l'auditeur ne cite aucun gouvernorat, le LLM peut en compléter un autre : le contrôle ne porte que sur le gouvernorat cité dans le texte. Le règlement (`NetMeteringSettlement`) n'est pas encore écrit par l'agent (Rôle 4) : `GET /api/v1/settlements/` reste vide sur les données réelles.
 
+## Incrément 3 bis : ce qui bloquait les autres rôles (Semaine 3, 7 décembre)
+
+- **Pour le Rôle 4 (règlements)** : `compute_bill` renvoie `total_import_kwh`... alors que `NetMeteringSettlement` attend `imported_kwh`... : risque d'erreur au moment d'écrire la table. Nouvelle fonction `billing.settlement_amounts(node, start, end)` qui renvoie les montants avec les noms exacts des champs (comme `carbon_credit` du Rôle 5), et `billing.period_is_complete(...)` pour savoir quand passer de `PENDING` à `SETTLED`. 3 tests, dont une vraie écriture `update_or_create` (contrainte `net = import - export` respectée, recalcul sans doublon).
+- **Plannings de pompes** (promis en Semaine 2) : `GET /api/v1/pump-schedules/` et `/<id>/`, en lecture seule ; filtres `node`, `status`, `agent_execution`, `from`, `to`. Le membre de coopérative voit les créneaux de **ses** pompes : c'est l'information utile à l'agriculteur. 4 tests.
+- **Référence de l'API** : `docs/api_rest.md` (adresses, filtres, qui voit quoi, format de `darja-intent`, exemple PowerShell, code pour le Rôle 4).
+- Suite Django : **164 tests, tous verts**.
+
+## Laissé pour la Semaine 4 (secondaire, ne bloque personne)
+
+- [ ] Validation d'un planning par l'auditeur : `POST /api/v1/pump-schedules/<id>/approve/` et `/cancel/` (`PROPOSED` → `APPLIED` ou `CANCELLED`). À valider d'abord avec le groupe, car le Rôle 4 est le seul à écrire `PumpSchedule`.
+- [ ] Commande `refresh_settlements` : recalculer les règlements `PENDING` dont la période est complète (`period_is_complete`), puis `SETTLED`. À décider avec le Rôle 4 (qui écrit la table).
+- [ ] Tests automatiques du serveur MCP (6 outils, erreurs prévues, message clair des erreurs du Rôle 5).
+- [ ] `darja-intent` asynchrone (202 + id, puis lecture de l'état) si le délai d'attente gêne la démo.
+- [ ] Limite de débit (throttling DRF) sur `darja-intent`, pour protéger le quota Groq partagé.
+- [ ] Auditeur : si la commande ne cite aucun gouvernorat, refuser une exécution dont le gouvernorat complété par le LLM n'est pas le sien.
+
 ## Pour la défense : questions probables
 
 - Pourquoi `darja-intent` est-il synchrone ? Pour la démo, la réponse contient directement le résultat et le `tx_hash`. En production, on renverrait 202 avec l'id de l'exécution, puis on lirait son état (le checkpointing PostgreSQL du Rôle 4 le permet).
 - Pourquoi un membre de coopérative ne peut-il pas commander l'agent ? Une commande peut déclencher une preuve et une transaction on-chain. On réserve ce pouvoir aux rôles de supervision ; le membre consulte ses données.
 - Comment empêchez-vous un auditeur de commander un autre gouvernorat ? On lit le gouvernorat cité avec les règles déterministes du parseur, avant de lancer l'agent : pas de LLM dans ce contrôle de sécurité.
 - Pourquoi exposer la preuve Groth16 dans `zk-receipts` ? Elle est publique par nature et sert à revérifier le reçu ; seul `private_opening` est secret, et il n'est jamais stocké.
+- Pourquoi `settlement_amounts` alors que `compute_bill` existe déjà ? `compute_bill` sert la facture détaillée de l'API ; `settlement_amounts` donne les champs exacts du modèle : le Rôle 4 écrit la table sans traduire les noms, donc sans risque d'erreur. Le calcul reste à un seul endroit.
 - Pourquoi REST et GraphQL donnent-ils les mêmes réponses ? Les règles de visibilité sont des fonctions uniques de `permissions.py` (`xxx_visible_to`), réutilisables par le schéma GraphQL.

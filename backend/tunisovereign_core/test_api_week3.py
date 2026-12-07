@@ -265,3 +265,46 @@ class SettlementsTests(DonneesOnChain):
 
     def test_fonction_reutilisable_par_graphql(self):
         self.assertEqual(list(settlements_visible_to(self.coop_toz)), [self.reglement_toz])
+
+
+class PumpSchedulesTests(DonneesOnChain):
+    URL = "/api/v1/pump-schedules/"
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.creneau_toz1 = PumpSchedule.objects.create(node=cls.n1, agent_execution=cls.run_toz, start=utc(9, 10),
+                                                       end=utc(9, 12), planned_kw=15)
+        cls.creneau_sfx = PumpSchedule.objects.create(node=cls.n3, agent_execution=cls.run_sfx, start=utc(9, 12),
+                                                      end=utc(9, 14), planned_kw=9, status="CANCELLED")
+
+    def noeuds(self, user, query=""):
+        r = self.client_de(user).get(self.URL + query)
+        self.assertEqual(r.status_code, 200)
+        return sorted(x["node_code"] for x in r.data["results"])
+
+    def test_liste_selon_le_role(self):
+        self.assertEqual(self.client_de(None).get(self.URL).status_code, 401)
+        self.assertEqual(self.noeuds(self.admin), ["SFX-001", "TOZ-001", "TOZ-002"])
+        self.assertEqual(self.noeuds(self.auditeur), ["TOZ-001", "TOZ-002"])
+        self.assertEqual(self.noeuds(self.coop_toz), ["TOZ-001"])  # l'agriculteur voit le créneau de SA pompe
+        self.assertEqual(self.noeuds(self.coop_toz2), ["TOZ-002"])
+
+    def test_detail(self):
+        r = self.client_de(self.coop_toz).get(f"{self.URL}{self.creneau_toz1.id}/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["planned_kw"], 15)
+        self.assertEqual(r.data["status"], "PROPOSED")
+        self.assertEqual(self.client_de(self.coop_toz).get(f"{self.URL}{self.creneau_sfx.id}/").status_code, 403)
+
+    def test_filtres(self):
+        self.assertEqual(self.noeuds(self.admin, "?status=CANCELLED"), ["SFX-001"])
+        self.assertEqual(self.noeuds(self.admin, f"?agent_execution={self.run_toz.id}"), ["TOZ-001"])
+        self.assertEqual(self.noeuds(self.admin, "?node=TOZ-002"), ["TOZ-002"])
+        self.assertEqual(self.noeuds(self.admin, "?from=2026-12-09T00:00:00Z&to=2026-12-10T00:00:00Z"),
+                         ["SFX-001", "TOZ-001"])
+        for mauvais in ("?status=FINI", "?agent_execution=abc", "?from=hier"):
+            self.assertEqual(self.client_de(self.admin).get(self.URL + mauvais).status_code, 400, mauvais)
+
+    def test_lecture_seule(self):
+        self.assertEqual(self.client_de(self.admin).post(self.URL, {}, format="json").status_code, 403)
