@@ -1,0 +1,117 @@
+{
+  "name": "SolarSouk-STEG - Alerte CRITICAL Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "solarsouk-critical-alert",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "36915ee5-37aa-427a-83fa-6891e13f7dcd",
+      "name": "Webhook",
+      "webhookId": "51851e28-7567-4e20-89da-88f7532f1594"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6b9e23ea-0aee-43a8-bb87-4c4596c78964",
+              "leftValue": "={{ $json.body.severity }}",
+              "rightValue": "CRITICAL",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "579dec86-e47d-49a8-91c4-60bb14b71642",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "6350199799",
+        "text": "=🚨 Alerte SolarSouk-STEG ({{ $json.body.severity }}) Gouvernorat : {{ $json.body.governorate }} Feeder : {{ $json.body.feeder_name }} Type : {{ $json.body.anomaly_type }} Pic de charge : {{ $json.body.peak_load_pct }} % Heure (UTC) : {{ $json.body.reading_timestamp }} Anomalie #{{ $json.body.anomaly_id }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "f9b1434c-087a-42a6-a56e-125518bfc341",
+      "name": "Send a text message",
+      "webhookId": "f9fd955d-c1b4-4d76-a1b4-2139d5dc5619",
+      "credentials": {
+        "telegramApi": {
+          "id": "ZLpMEIwSah5p51Ec",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "71f86fb3-2c05-4ee6-b2c7-28890d3369dd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0a6db6b63a1866e02c54f89658233fff11b16b9034da95cd58676dadb84e4a1f"
+  },
+  "nodeGroups": [],
+  "id": "O1mY0VspSxp07uQX",
+  "tags": []
+}
