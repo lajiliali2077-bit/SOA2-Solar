@@ -86,7 +86,7 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | Rôle | Fait en Semaine 3 | Reste avant la remise |
 |---|---|---|
 | **1 — Ali** | Test de bout en bout avec l’agent réel et `TriggerUrgentAudit` ; HMAC gRPC ; alerte n8n ; tests de `detect_anomalies`, `agent_trigger`, serveur gRPC et seed ; Dockerfile (Node), Anvil `--state` ; `docs/uml.md` ; contrats et `.env.example` à jour ; décisions « qui écrit quoi » et facteur d’émission ; branches réunies dans `Alibranch` | Fusion dans `testmain` ; installation de zéro sur une seconde machine ; slides, vidéo, archive de remise |
-| **2 — Mohamed** | Routes REST restaurées après fusion ; `POST /api/v1/darja-intent/` (agent réel, contrôle du gouvernorat de l’auditeur) ; `GET /api/v1/zk-receipts/` et `/settlements/` ; visibilité alignée sur GraphQL (`agent_runs_visible_to`, `receipts_visible_to`, `settlements_visible_to`) ; erreurs du Rôle 5 transmises en clair par MCP ; `docs/mcp_tools.md` à jour ; 20 tests | Captures de l’API ; rejouer `SHIFT_PUMPS` jusqu’au `tx_hash` par l’API avec Anvil lancé ; segment de la vidéo |
+| **2 — Mohamed** | Routes REST restaurées après fusion ; `POST /api/v1/darja-intent/` (agent réel, contrôle du gouvernorat de l’auditeur) ; `GET /api/v1/zk-receipts/` et `/settlements/` ; visibilité alignée sur GraphQL (`agent_runs_visible_to`, `receipts_visible_to`, `settlements_visible_to`) ; erreurs du Rôle 5 transmises en clair par MCP ; `docs/mcp_tools.md` à jour ; 20 tests | Captures de l’API ; segment de la vidéo |
 | **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; captures |
 | **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; 52 tests | Écrire `NetMeteringSettlement` et `CarbonCredit` ; démonstration `ESCALATED` pour la vidéo |
 | **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; cérémonie à plusieurs participants si le temps le permet |
@@ -157,7 +157,15 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 
 **Serveur MCP.** Les erreurs du Rôle 5 (Anvil arrêté, facteur d’émission absent, snarkjs absent…) arrivaient à l’agent sous la forme « Error executing tool », sans la raison. Elles sont maintenant transmises avec leur nom et leur message, et l’agent peut indiquer la vraie cause de l’escalade. `docs/mcp_tools.md` : 6 outils réels et tableau des erreurs.
 
-**Vérifié** (7 décembre, vrai agent, compte `auditeur_tozeur`) : « chnowa el wadh3iya fi Tozeur tawa ? » → 201, `STATUS_QUERY` / `TOZEUR`, `COMPLETED`, confiance 0,9, `forecast_peak_load` en `mode = mcp`, pointe prévue 98,3 % ; « 7arrek el pompe fi Sfax » → 403. Non rejoué par l’API : un `SHIFT_PUMPS` jusqu’au `tx_hash` (Anvil arrêté pendant l’essai).
+**Vérifié de bout en bout par HTTP** (7 décembre, connexion JWT réelle en `auditeur_tozeur`, vrai agent, Anvil) :
+
+| Requête | Résultat |
+|---|---|
+| `POST /darja-intent/` « 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla » | **201 en 18 s** : `SHIFT_PUMPS` / `TOZEUR` / `TOZ-002`, `COMPLETED`, confiance 0,9, 4 outils en `mode = mcp`, pointe 98,3 % → 40,5 %, `tx_hash` `0x7d103e56…` (bloc 24), `is_verified_on_chain = true` |
+| `verify_tx.py` sur ce `tx_hash` | **7 contrôles sur 7** (dont `groth16_proof_valid`, `commitment_matches_db`) ; 10 296 g de TSCO2 |
+| `GET /zk-receipts/` | 200, le reçu est listé |
+| `POST /darja-intent/` « 7arrek el pompe fi Sfax » | 403, agent non lancé |
+| `POST /darja-intent/` « chnowa el wadh3iya fi Tozeur tawa ? » | 201, `STATUS_QUERY`, rapport d’état (pointe prévue 98,3 %) |
 
 **Tests** : 20 nouveaux (`test_api_week3.py` : darja-intent avec un faux agent qui respecte le contrat 2.6, reçus, règlements, visibilité des exécutions), plus le test des anomalies adapté.
 
@@ -298,7 +306,8 @@ En gras : nouveaux fichiers de la Semaine 3 (Rôle 1). Les 46 nouveaux tests du 
 ### Rôle 2 — Mohamed
 - [x] `POST /api/v1/darja-intent/` (appelle `run_agent_from_text`), `GET /api/v1/zk-receipts/`, `GET /api/v1/settlements/`.
 - [x] Aligner `anomalies_visible_to` avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md`.
-- [ ] Rejouer un `SHIFT_PUMPS` par l’API jusqu’au `tx_hash` (Anvil lancé) ; captures de l’API pour les slides.
+- [x] Rejouer un `SHIFT_PUMPS` par l’API jusqu’au `tx_hash` : fait, `verify_tx.py` 7/7.
+- [ ] Captures de l’API pour les slides ; segment de la vidéo.
 
 ### Rôle 3 — Adem
 - [ ] Exécutions darija visibles pour l’auditeur ; `DARJA_INTENT_URL` ; captures des 6 onglets et de l’alerte Telegram.
