@@ -27,6 +27,7 @@ django.setup()
 from django.db import close_old_connections  # noqa: E402
 from django.db.models import F, Q  # noqa: E402
 
+import telemetry_hmac  # noqa: E402
 import tunisovereign_pb2 as pb2  # noqa: E402
 import tunisovereign_pb2_grpc as pb2_grpc  # noqa: E402
 from tunisovereign_core.models import (  # noqa: E402
@@ -61,11 +62,18 @@ def launch_agent(anomaly_id: int):
 
 
 class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
+    def __init__(self, hmac_key=None):
+        # Clé TELEMETRY_HMAC_KEY : si elle est définie, tout paquet non signé ou mal signé est rejeté.
+        self.hmac_key = hmac_key
+
     def StreamTelemetry(self, request_iterator, context):
         nodes = dict(ResourceNodePlot.objects.values_list("node_code", "id"))
-        batch, accepted, rejected = [], 0, 0
+        batch, accepted, rejected, bad_signature = [], 0, 0, 0
         try:
             for packet in request_iterator:
+                if self.hmac_key and not telemetry_hmac.verify_packet(self.hmac_key, packet):
+                    bad_signature += 1
+                    continue
                 node_id = nodes.get(packet.node_code)
                 if node_id is None or packet.metric_type not in VALID_METRICS:
                     rejected += 1
@@ -94,6 +102,8 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
         finally:
             close_old_connections()
 
+        if bad_signature:
+            print(f"[gRPC] {bad_signature} paquet(s) rejeté(s) : signature HMAC absente ou invalide")
         if rejected:
             print(f"[gRPC] {rejected} paquet(s) rejeté(s) (nœud, métrique ou horodatage invalide)")
         # La détection en temps réel sur le flux sera branchée dans un incrément suivant.
@@ -141,11 +151,17 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
 
 
 def serve(port: int = 50051):
+    hmac_key = telemetry_hmac.get_key()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
-    pb2_grpc.add_TelemetryIngestServiceServicer_to_server(TelemetryIngestServicer(), server)
+    pb2_grpc.add_TelemetryIngestServiceServicer_to_server(TelemetryIngestServicer(hmac_key), server)
     server.add_insecure_port(f"[::]:{port}")
     server.start()
     print(f"[SolarSouk-STEG gRPC] En écoute sur le port {port}")
+    if hmac_key:
+        print("[SolarSouk-STEG gRPC] Signature HMAC-SHA256 exigée sur chaque paquet")
+    else:
+        print(f"[SolarSouk-STEG gRPC] ATTENTION : {telemetry_hmac.ENV_KEY} absent, "
+              "paquets acceptés sans vérification de signature (mode développement)")
     try:
         while True:
             time.sleep(3600)

@@ -31,13 +31,17 @@ Journal de travail pour les slides et la défense orale individuelle.
 - [x] 5. Docker (Dockerfile, compose, démarrage vérifié) et README (facteur d'émission sourcé, tarifs signalés non officiels) (Semaine 2)
 - [x] 5b. Évaluation du ML documentée : précision 0,88, rappel 0,79, F1 0,83 ; règle feeder F1 1,0 (Semaine 2)
 - [x] 5c. Rapport et README présentés par semaine (Semaine 2 en tête) (Semaine 2)
-- [ ] 6a. UML de classes (Mermaid, à partir de `docs/models.md`)
-- [ ] 6b. Diagramme de séquence de la chaîne complète
-- [ ] 6c. Schéma d'architecture
+- [x] 6a. UML de classes (`docs/uml.md`, § 1) (Semaine 3)
+- [x] 6b. Diagrammes de séquence : chaîne complète et commande darija ; graphe de l'agent (`docs/uml.md`, § 2 à 4) (Semaine 3)
+- [x] 6c. Schéma d'architecture et matrice des protocoles (`docs/uml.md`, § 5) (Semaine 3)
 - [ ] 6d. Assemblage des slides (`.pptx` et `.pdf`) et de la vidéo
-- [ ] 6e. Fusion des branches dans `testmain` puis `main`
-- [ ] 7. Test de bout en bout avec l'agent du Rôle 4 (`run_agent`, `TriggerUrgentAudit`)
-- [ ] 8. Démarrage en une commande `docker compose up` (critère 6.2 de l'énoncé)
+- [ ] 6e. Fusion des branches : toutes réunies dans `Alibranch` (Semaine 3) ; reste la fusion dans `testmain`, puis `main` après validation de l'équipe
+- [x] 7. Test de bout en bout avec l'agent réel du Rôle 4 et `TriggerUrgentAudit` (Semaine 3)
+- [x] 7b. gRPC : signature HMAC-SHA256 des paquets (simulateur → serveur) (Semaine 3)
+- [x] 7c. Tests automatisés : `detect_anomalies`, `agent_trigger.py`, serveur gRPC, seed (Semaine 3)
+- [x] 7d. Alerte n8n (webhook du Rôle 3) depuis `agent_trigger.py` (Semaine 3)
+- [x] 7e. Docker : Node + snarkjs dans l'image, Anvil persistant (`--state`) (Semaine 3)
+- [ ] 8. Démarrage en une commande `docker compose up` (critère 6.2 de l'énoncé) : services déjà tous démarrés par `up` ; reste à intégrer les données de démo
 
 ## Prochaines étapes
 
@@ -49,14 +53,16 @@ Mettez-le à la racine du dépôt, nommé exactement .env.
 Ne le commitez jamais : il est déjà dans le .gitignore.
 Relancez avec docker compose up -d --build. La clé est partagée, donc on partage aussi le quota gratuit Groq. Si l'agent affiche seulement le texte déterministe, le quota est peut-être atteint : ça repart tout seul après quelques minutes.
 
-- [ ] **Diagrammes** : UML de classes (6a), séquence (6b : simulateur → gRPC → détection → agent → optimiseur → preuve ZK → règlement), architecture (6c).
-- [ ] **Test de bout en bout avec l'agent de Mouin** (7) : relancer `detect_anomalies`, vérifier qu'une `AgentLoopExecution` est créée par incident, puis tester `TriggerUrgentAudit` avec un petit client gRPC.
-- [ ] **Vérifier le contrat gRPC de l'énoncé** : flux client `StreamTelemetry` et champ de signature HMAC (signalés « à vérifier » dans l'annexe D du README).
-- [ ] **Tests automatisés** pour `detect_anomalies` et `agent_trigger.py` (aujourd'hui vérifiés à la main seulement).
-- [ ] **Trancher le point ouvert** « qui écrit `NetMeteringSettlement` et `CarbonCredit` » avec le groupe.
-- [ ] **Valider le facteur d'émission** avec l'équipe, le revérifier à la source IEA, puis le communiquer au Rôle 5.
-- [ ] **Intégration** : fusionner les branches dans `testmain`, résoudre les conflits, relancer l'installation de zéro sur une machine propre.
-- [ ] *(Optionnel, avec le Rôle 3)* Météo réelle via n8n et Open-Meteo pour la prévision (§ 4.11 du README).
+- [x] **Diagrammes** : UML de classes (6a), séquences (6b), architecture (6c) : `docs/uml.md`.
+- [x] **Test de bout en bout avec l'agent de Mouin** (7) et `TriggerUrgentAudit` : voir le journal du 7 décembre.
+- [x] **Contrat gRPC de l'énoncé** : flux client conforme ; signature HMAC implémentée.
+- [x] **Tests automatisés** pour `detect_anomalies`, `agent_trigger.py`, le serveur gRPC et le seed.
+- [x] **Trancher « qui écrit quoi »** : décision écrite dans `docs/models.md`.
+- [x] **Facteur d'émission** : 0,468 retenu, dans `.env.example` et le brouillon `docs/READMEWEEK3.md` (source IEA à revérifier).
+- [x] **Rapport de la Semaine 3** : brouillon `docs/READMEWEEK3.md` (parties du Rôle 1 rédigées, repères « À compléter » pour les autres rôles) ; il remplacera `README.md` à la fin de la Semaine 3.
+- [ ] **Intégration** : toutes les branches sont réunies dans `Alibranch` et l'image Docker est reconstruite ; restent la fusion dans `testmain` et l'installation de zéro sur une machine propre. Ne **pas** fusionner `origin/mouin-role4` (ancienne copie qui effacerait le travail du Rôle 3).
+- [x] **Docker** : Node dans l'image, Anvil persistant, alerte n8n.
+- [ ] *(Optionnel, avec le Rôle 3)* Météo réelle via n8n et Open-Meteo : abandonné faute de temps (limite assumée).
 
 ### Semaine 4 (Rôle 1)
 
@@ -68,6 +74,37 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - [ ] **Préparation de la défense orale** : relire ce journal, répéter les réponses de « Pour la défense ».
 
 ## Journal (le plus récent en haut)
+
+### Semaine 3 — Validation de la chaîne dans Docker (2026-12-07, branche Alibranch)
+- Fait : image reconstruite (Python + Node), `docker compose up -d` (tous les services en une commande), puis `docker compose run --rm simulate` : 33 600 paquets signés acceptés, 244 événements, agent `COMPLETED`, confiance 0,9, preuve ZK générée **dans le conteneur**.
+- Défaut 1 trouvé : dans Docker, le serveur MCP ne démarrait pas et l'agent repassait en appel direct (`mode = direct`). Cause : le client MCP stdio ne transmet au sous-processus que `PATH`, `HOME`... ; sans `DATABASE_URL`, Django s'arrête. Sous Windows le défaut était masqué parce que `settings.py` relit le `.env` à la racine, absent de l'image. Correctif d'une ligne dans `agent/mcp_bridge.py` (`env=dict(os.environ)`), signalé à Mouin. Après correction : les 4 outils en `mode = mcp` dans Docker.
+- Défaut 2 trouvé : `CONTRACT_ADDRESS` (`.env.example`) contenait l'adresse du **vérificateur** (nonce 0), pas celle du ledger (nonce 1) : chaque conteneur redéployait un contrat. Corrigé (`0xe7f1725E…`) ; avec `--state`, le ledger reste à cette adresse. Persistance vérifiée en redémarrant Anvil.
+- Limite : un nouveau passage de l'agent sur la même période produit le même commitment et réutilise le reçu existant. Pour la démo, partir de `docker compose down -v` pour que base et chaîne repartent ensemble.
+- Non vérifié : alerte Telegram (workflow non importé dans le n8n de cette machine : réponse 404, détection non bloquée).
+
+### Semaine 3 — Test de bout en bout avec l'agent réel (2026-12-07, branche Alibranch)
+- Fait : base relancée de zéro côté données (simulateur `--clear`, `detect_anomalies --clear --max-agent-runs 1`) avec le vrai agent de Mouin, Anvil et Groq.
+- Résultat :
+  - 33 600 / 33 600 paquets **signés HMAC** acceptés ; 42 surcharges + 202 anomalies de nœud = 244 événements (identique à la Semaine 2 : la détection est reproductible) ;
+  - exécution 11 (anomalie 860, Feeder-TOZ-01, 6 décembre 18 h UTC) : `COMPLETED`, confiance 0,9, aucune nouvelle tentative ; 4 outils appelés **via MCP** ; skills `LLMPlanner`, prévision, optimiseur, preuve ZK, `LLMExplainer` ;
+  - pointe prévue 98,3 % → 40,5 % ; 2 `PumpSchedule` PROPOSED (TOZ-001 10 h–12 h UTC, TOZ-002 12 h–14 h UTC) ;
+  - preuve Groth16 pour TOZ-001, transaction au bloc 211, `OnChainZKReceipt` vérifié ; `verify_tx.py` : **7 contrôles sur 7** (dont `groth16_proof_valid` et `commitment_matches_db`), 14 040 g de TSCO2 émis (facteur 0,468) ;
+  - n8n arrêté pendant le test : le message « Alerte n8n non envoyée » s'affiche et la détection se termine normalement (comportement voulu).
+- `TriggerUrgentAudit` (client `grpc_service/test_audit_client.py`) : TOZ-001 → `COMPLETED` ; KEB-001 → `NO_CRITICAL_ANOMALY` ; XXX-999 → `UNKNOWN_NODE`.
+- Limite constatée : pour TOZ-001, `tx_hash` est vide. La période venait d'être réglée par l'exécution 11 ; le contrat refuse un second règlement (`already_settled`), et le reçu reste rattaché à la première exécution (`OnChainZKReceipt.agent_execution` est un OneToOne). Ce n'est pas une erreur, mais l'auditeur doit consulter l'exécution d'origine.
+- Non vérifié : `NetMeteringSettlement` et `CarbonCredit` restent vides (écriture à faire par le Rôle 4, décision écrite dans `docs/models.md`) ; alerte Telegram réelle (n8n configuré chez Adem uniquement).
+
+### Semaine 3 — HMAC gRPC, alerte n8n, tests, Docker, UML (2026-12-07, branche Alibranch)
+- **gRPC, signature HMAC-SHA256** (`grpc_service/telemetry_hmac.py`) : le champ `signature_hmac` du `.proto` existait mais n'était ni rempli ni vérifié. Le simulateur signe chaque paquet avec `TELEMETRY_HMAC_KEY` ; le serveur rejette tout paquet non signé, mal signé ou modifié. Message signé : `node_code|governorate|metric_type|repr(value)|iso_timestamp|0/1`. `repr(float)` est exact et identique des deux côtés (protobuf transporte un double). Comparaison à temps constant (`hmac.compare_digest`). Sans clé, le serveur accepte et le dit au démarrage (mode développement). Le flux client `StreamTelemetry` (`stream TelemetryPacket`) était déjà conforme à l'énoncé.
+- **Alerte n8n** dans `agent_trigger.py` (proposition d'Adem, corrigée) : une alerte par incident **lancé** (donc jamais deux fois grâce à l'idempotence des incidents), tout le calcul dans le `try` (un horodatage vide ne plante plus), délai 5 s, jamais bloquant. Le corps JSON correspond aux champs lus par le workflow d'Adem, avec en plus `node_code`.
+- **Tests automatisés** (46 nouveaux) :
+  - `test_detection_trigger.py` (23) : règle « strictement > 92 % », idempotence, `--clear`, IsolationForest (valeur aberrante → `VOLTAGE_OUT_OF_RANGE` CRITICAL), et **la vérité terrain n'est jamais lue** (inverser `is_injected_anomaly` ne change rien) ; regroupement par incident, ordre et limite, idempotence, agent en panne, agent absent ; alerte n8n (corps, pas d'URL, n8n injoignable, une seule alerte par incident) ;
+  - `test_grpc_service.py` (12) : HMAC valide, absent, falsifié, mauvaise clé ; nœud, métrique ou horodatage invalides ; `TriggerUrgentAudit` (4 statuts, dernière anomalie du feeder, `tx_hash`, agent en panne) ;
+  - `grpc_service/test_telemetry_hmac.py` (7, sans base) et `test_seed.py` (4).
+- **Seed** : `update_or_create` sur les comptes. Explication du `is_staff=True` signalé par Adem : le seed a toujours mis `False` pour ces comptes, mais `get_or_create` ne corrige jamais un compte existant (ancienne base ou modification à la main). Le mot de passe n'est toujours fixé qu'à la création.
+- **Docker** : Node + `npm ci` dans l'image (preuve ZK possible dans un conteneur) ; `.dockerignore` corrigé (`node_modules/` n'excluait que la racine : le build échouait sur `contracts/zk/node_modules/.bin`) ; Anvil `--state` dans un volume (reçus vérifiables après redémarrage) ; `N8N_WEBHOOK_URL` et `API_BASE_URL` pour les conteneurs ; `simulate` limité à 1 exécution de l'agent (~1 min chacune).
+- **Documentation** : `docs/uml.md` (classes, 2 séquences, graphe de l'agent, architecture, matrice des protocoles) ; `docs/contrats_interfaces.md` (statuts réels, fenêtre 09 h–14 h UTC, clés de retour du Rôle 5, contrats 2.6 à 2.8) ; `docs/models.md` (décision « qui écrit quoi » et facteur d'émission) ; `.env.example` complet.
+- **Décisions prises** : facteur d'émission 0,468 kgCO₂/kWh (IEA) retenu ; écriture de `NetMeteringSettlement` et `CarbonCredit` par le Rôle 4.
 
 ### Semaine 2 — Objectif 5c : rapport et README par semaine (2026-11-22)
 - Fait : le README est reconstruit à partir de l'ancienne version, avec une section « Avancement de la Semaine 2 » en tête (tableau par rôle, détail, résultats, barème, décisions) ; ajout du § 4.12, des compléments du § 4.7, de l'étape 4 de l'annexe C et de questions de défense. Le rapport (version 3) a la même forme : Partie A (Semaine 2) puis Partie B (rapport complet, Semaine 1 conservée).
@@ -165,15 +202,34 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
   62 anomalies CRITICAL décrivent peu d'incidents distincts ; on regroupe par nœud ou feeder et par jour pour ne pas lancer l'agent 62 fois, et on ne relance jamais un incident déjà traité.
 - Que veut dire « idempotent » ?
   Relancer la commande donne le même résultat sans créer de doublons : c'est ce qui rend les démonstrations reproductibles.
+- À quoi sert la signature HMAC des paquets gRPC ?
+  Elle prouve qu'un paquet vient d'un émetteur qui connaît la clé et qu'il n'a pas été modifié en route : une valeur, un nœud ou un horodatage changé donne une autre signature, et le serveur rejette le paquet.
+- Pourquoi HMAC et pas une signature à clé publique ?
+  Un compteur et le serveur partagent une clé : HMAC-SHA256 est rapide (33 600 paquets) et suffit pour l'intégrité. Une signature asymétrique servirait si l'on devait prouver l'origine à un tiers ; c'est le rôle de la preuve ZK et de la blockchain, plus loin dans la chaîne.
+- Pourquoi comparer les signatures avec `hmac.compare_digest` ?
+  La comparaison prend le même temps que les chaînes diffèrent tôt ou tard : un attaquant ne peut pas deviner la signature octet par octet en mesurant le temps de réponse.
+- Comment prouvez-vous que le ML ne lit pas la vérité terrain ?
+  Un test inverse l'étiquette `is_injected_anomaly` sur toutes les mesures et vérifie que la détection donne exactement le même résultat.
+- Que se passe-t-il si n8n est arrêté ?
+  L'alerte échoue après 5 s au plus, un message est écrit dans le journal, et la détection comme l'agent continuent : l'alerte est un à-côté, jamais un point de blocage.
+- Pourquoi une alerte par incident et pas par anomalie ?
+  Pour ne pas envoyer 62 messages Telegram pour le même incident ; l'alerte part quand l'agent prend l'incident en charge, et un incident n'est jamais relancé.
+- La chaîne complète a-t-elle vraiment tourné ?
+  Oui, le 7 décembre : anomalie de surcharge → agent (4 outils via MCP) → pointe 98,3 % ramenée à 40,5 % → preuve Groth16 → transaction sur Anvil → reçu en base → vérification indépendante 7 contrôles sur 7.
+- Pourquoi `--state` pour Anvil ?
+  Sans lui, la blockchain locale est vide à chaque redémarrage : les reçus en base ne seraient plus vérifiables pendant la démo.
 
 ## Points ouverts
 
-- Qui écrit les lignes `NetMeteringSettlement` et `CarbonCredit` ? Proposition : Rôle 4 (agent), avec le calcul du règlement fourni par le Rôle 2 et le calcul du CO2 par le Rôle 5. À confirmer.
-- ~~Tarifs de seed : illustratifs, à signaler comme non officiels dans le README.~~ Résolu (Semaine 2) : signalé dans le README et le rapport.
-- Facteur d'émission du réseau tunisien : valeur proposée 0,468 kgCO₂/kWh (IEA, via le rapport EPIC Deploy 2026), alternative 0,483 (Electricity Maps 2025). **À valider par l'équipe**, à revérifier à la source IEA, puis à communiquer au Rôle 5 (lecture dans `.env`).
-- `run_agent` (Rôle 4) doit retourner l'identifiant de l'`AgentLoopExecution` et renseigner son champ `anomaly`, sinon l'idempotence de `agent_trigger.py` ne fonctionne pas. À confirmer avec Mouin.
-- Contrat gRPC de l'énoncé : flux client `StreamTelemetry` et champ de signature HMAC à vérifier.
+- ~~Qui écrit `NetMeteringSettlement` et `CarbonCredit` ?~~ Décidé (Semaine 3) : le Rôle 4, avec `billing.py` (Rôle 2) et `carbon_credit` (Rôle 5). **Écriture encore à faire par Mouin** : sans elle, règlements et crédits carbone restent vides dans GraphQL et le dashboard.
+- ~~Tarifs de seed : illustratifs, à signaler comme non officiels dans le README.~~ Résolu (Semaine 2).
+- ~~Facteur d'émission~~ : 0,468 kgCO₂/kWh retenu (Semaine 3), dans `.env.example` avec sa source. La page IEA d'origine reste à revérifier.
+- ~~`run_agent` doit renseigner `anomaly`~~ : vérifié sur une exécution réelle (Semaine 3).
+- ~~Contrat gRPC : flux client et HMAC~~ : flux client conforme ; HMAC implémenté et testé (Semaine 3).
 - Types d'anomalie de nœud : règles écrites d'après le simulateur ; à revoir si le simulateur change.
+- `TriggerUrgentAudit` sur une période déjà réglée : `tx_hash` vide (reçu rattaché à la première exécution). Amélioration possible : renvoyer le reçu existant du même commitment.
+- Visibilité GraphQL (Rôle 3) : les exécutions lancées en darija n'ont pas d'anomalie, donc l'auditeur régional ne les voit pas (`visible_agent_runs` filtre par anomalie). Correction proposée à Adem : filtrer aussi par `parsed_intent_json__governorate`.
+- Incohérence REST / GraphQL pour `COOP_MEMBER` et les anomalies (Rôles 2 et 3) : à aligner.
 
 ## À faire une fois, après récupération de la branche du Rôle 5
 - Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.

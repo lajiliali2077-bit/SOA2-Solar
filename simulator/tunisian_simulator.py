@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "grpc_service"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
+import telemetry_hmac  # noqa: E402
 import tunisovereign_pb2 as pb2  # noqa: E402
 import tunisovereign_pb2_grpc as pb2_grpc  # noqa: E402
 from tunisovereign_core.models import ResourceNodePlot, TelemetryReading  # noqa: E402
@@ -127,9 +128,10 @@ def simulate(nodes, day_start, rng, soc):
                 yield (n.node_code, n.feeder.governorate, ts, metric, round(value, 3), metric in flagged)
 
 
-def packets(rows):
+def packets(rows, key=None):
+    """Paquets gRPC ; signés en HMAC-SHA256 si une clé TELEMETRY_HMAC_KEY est fournie."""
     for code, gov, ts, metric, value, injected in rows:
-        yield pb2.TelemetryPacket(
+        packet = pb2.TelemetryPacket(
             node_code=code,
             governorate=gov,
             metric_type=metric,
@@ -137,6 +139,9 @@ def packets(rows):
             iso_timestamp=ts.isoformat(),
             is_injected_anomaly=injected,
         )
+        if key:
+            packet.signature_hmac = telemetry_hmac.sign_packet(key, packet)
+        yield packet
 
 
 def report_feeders(nodes, rows):
@@ -191,8 +196,11 @@ def main():
         return
     if args.clear:
         print("Suppression de la télémétrie existante :", TelemetryReading.objects.all().delete())
+    key = telemetry_hmac.get_key()
+    print("Signature HMAC-SHA256 des paquets :", "activée" if key else
+          f"désactivée ({telemetry_hmac.ENV_KEY} absent du .env)")
     with grpc.insecure_channel(args.target) as channel:
-        ack = pb2_grpc.TelemetryIngestServiceStub(channel).StreamTelemetry(packets(rows))
+        ack = pb2_grpc.TelemetryIngestServiceStub(channel).StreamTelemetry(packets(rows, key))
     print(f"Envoyé : accepted_count = {ack.accepted_count} / {total}")
 
 

@@ -23,7 +23,10 @@ x-app: &app
     # Éviter llama-3.3-70b-versatile, indisponible sur certains comptes.
     GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
     AGENT_LLM: ${AGENT_LLM:-on}   # "off" coupe le LLM
-
+    # Alerte Telegram (workflow n8n du Rôle 3) envoyée par agent_trigger.py sur chaque incident CRITICAL.
+    N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL_DOCKER:-http://n8n-boundary:5678/webhook/solarsouk-critical-alert}
+    # Le dashboard Streamlit (Rôle 3) se connecte à l'API Django par son nom de service.
+    API_BASE_URL: http://web:8000
 services:
   db:
     image: postgres:16-alpine
@@ -46,11 +49,18 @@ services:
     ports:
       - "127.0.0.1:6379:6379"
 
+  # --state : l'état de la chaîne (contrat, règlements, tokens) est sauvegardé dans un volume à l'arrêt
+  # et rechargé au démarrage, pour que les reçus restent vérifiables après un redémarrage.
   anvil-blockchain:
     image: ghcr.io/foundry-rs/foundry:latest
-    entrypoint: ["anvil", "--host", "0.0.0.0", "--port", "8545", "--block-time", "2"]
+    user: root   # l'image tourne sans droits d'écriture sur le volume monté
+    entrypoint: ["anvil", "--host", "0.0.0.0", "--port", "8545", "--block-time", "2",
+                 "--state", "/anvil/state.json", "--state-interval", "30"]
+    stop_grace_period: 20s
     ports:
       - "127.0.0.1:8545:8545"
+    volumes:
+      - anvil_state:/anvil
 
   # Tâche unique : applique les migrations puis le seed (idempotents), et se termine.
   init:
@@ -88,7 +98,8 @@ services:
   simulate:
     <<: *app
     profiles: ["demo"]
-    command: sh -c "python simulator/tunisian_simulator.py --days 7 --clear --target grpc:50051 && python backend/manage.py detect_anomalies --clear"
+    # Une seule exécution de l'agent réel par lancement (Groq + MCP + preuve ZK + transaction : ~1 min).
+    command: sh -c "python simulator/tunisian_simulator.py --days 7 --clear --target grpc:50051 && python backend/manage.py detect_anomalies --clear --max-agent-runs 1"
     depends_on:
       grpc:
         condition: service_healthy
@@ -99,8 +110,8 @@ services:
     ports:
       - "127.0.0.1:8501:8501"
     depends_on:
-      db:
-        condition: service_healthy
+      web:
+        condition: service_started
       anvil-blockchain:
         condition: service_started
 
@@ -119,3 +130,4 @@ services:
 volumes:
   pgdata:
   n8n_data:
+  anvil_state:

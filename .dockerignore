@@ -1,9 +1,15 @@
 .venv/
 .git/
 .env
-__pycache__/
-*.pyc
-db.sqlite3
 .vscode/
-node_modules/
+db.sqlite3
 *.log
+*.pyc
+# Les motifs de .dockerignore partent de la racine du contexte : "**/" pour les sous-dossiers.
+**/__pycache__/
+# Installé dans l'image par "npm ci" (Dockerfile) ; la copie Windows casserait le build (liens .bin).
+**/node_modules/
+# Artefacts locaux de Foundry et adresse du déploiement propre à l'Anvil de chacun
+contracts/out/
+contracts/cache/
+contracts/deployment.json

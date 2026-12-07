@@ -245,9 +245,33 @@ Conventions :
 | `prove_green_origin` : `commitment_hash`, `public_inputs` | `OnChainZKReceipt.zk_commitment_hash`, `public_inputs_json` |
 | `settle_on_chain` : `tx_hash`, `block_number`, `network_name`, `is_verified` | `OnChainZKReceipt.tx_hash`, `block_number`, `network_name`, `is_verified_on_chain` |
 
-### À confirmer par le groupe : qui écrit quoi
+### Décision : qui écrit quoi (arrêtée en Semaine 3, Rôle 1, accord du Rôle 5)
 
-Proposition (non encore validée) : le Rôle 2 fournit le calcul du règlement (`billing.py`), le Rôle 5 fournit le calcul du CO2 évité (facteur lu dans `.env`), et le Rôle 4 (agent) écrit en base `NetMeteringSettlement`, `CarbonCredit` et `OnChainZKReceipt`. Les signatures de ces deux fonctions de calcul sont à fixer entre les rôles concernés.
+| Table | Qui calcule | Qui écrit en base | État au 7 décembre |
+|---|---|---|---|
+| `AnomalyAndForecastEvent` | Rôle 1 (règle feeder + IsolationForest) | Rôle 1 (`detect_anomalies`) | ✅ |
+| `AgentLoopExecution`, `PumpSchedule` | Rôle 4 | Rôle 4 (`run_agent`) | ✅ |
+| `OnChainZKReceipt` | Rôle 5 (`settle_on_chain` → `onchain_receipt`) | Rôle 4, `get_or_create` sur `tx_hash` | ✅ vérifié de bout en bout |
+| `NetMeteringSettlement` | Rôle 2 (`billing.py`, facture du nœud sur la période) | **Rôle 4**, `update_or_create` sur `(node, period_start, period_end)`, puis `zk_receipt` = le reçu | ⬜ à faire |
+| `CarbonCredit` | Rôle 5 (`prove_green_origin` → `carbon_credit`) | **Rôle 4**, `get_or_create(settlement=..., defaults=preuve["carbon_credit"])` | ⬜ à faire |
+
+**Correspondance pour écrire les deux tables** (vérifiée sur le code au 7 décembre) :
+
+| Champ du modèle | Source |
+|---|---|
+| `NetMeteringSettlement.imported_kwh` | `compute_bill(node, start, end)["total_import_kwh"]` (`billing.py`, Rôle 2) |
+| `exported_kwh` | `["total_export_kwh"]` |
+| `import_cost_millimes` | `["total_import_cost_millimes"]` |
+| `export_credit_millimes` | `["total_export_credit_millimes"]` |
+| `net_amount_millimes` | `["net_amount_millimes"]` (déjà égal à import − export : la contrainte en base est respectée) |
+| `period_start`, `period_end` | les `datetime` passés à `compute_bill` (le dictionnaire les renvoie en texte ISO) |
+| `CarbonCredit.green_kwh`, `co2_avoided_kg`, `emission_factor_kg_per_kwh` | `prove_green_origin(...)["carbon_credit"]` (mêmes noms, Rôle 5) |
+
+**Attention à la période.** La période prouvée par l'agent est celle des créneaux de pompage **planifiés** (fenêtre solaire du lendemain) : au moment de l'exécution, il n'existe encore aucune mesure pour cette période, et `compute_bill` renvoie une facture à zéro. Règle retenue : le règlement porte sur la période prouvée (même période que la chaîne et que le `CarbonCredit`), créé en `PENDING` ; ses montants sont recalculés par `compute_bill` une fois les mesures de la période arrivées (`update_or_create` sur `(node, period_start, period_end)`, donc sans doublon), puis il passe en `SETTLED`. `compute_bill` lève `BillingError` si aucun tarif ne s'applique.
+
+Une seule écriture par table et par rôle : aucun conflit. Exemple de code : `contracts/ZK_DESIGN.md`, § 3. Origine des valeurs (choix du Rôle 4, validé) : `green_kwh` = énergie de pompage déplacée vers la fenêtre solaire ; `quota_kwh` = `daily_quota_limit` de la coopérative. Période du règlement = période prouvée (créneaux de pompage du jour).
+
+Facteur d'émission validé : **0,468 kgCO₂/kWh** (moyenne IEA citée par le rapport « EPIC Deploy: Tunisia Cooling assessment », 2026), dans `.env` (`GRID_EMISSION_FACTOR_KG_CO2_PER_KWH`) ; copié dans chaque `CarbonCredit`.
 
 ## Anciens noms du starter (Track 1) vers le Track 7
 

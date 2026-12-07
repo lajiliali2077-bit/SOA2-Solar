@@ -69,7 +69,11 @@ class McpSession:
         from mcp import Client, StdioServerParameters
 
         self._stop = asyncio.Event()
-        params = StdioServerParameters(command=self.python, args=[str(self.server_script)], cwd=str(ROOT))
+        # env complet : par défaut le client stdio ne transmet que PATH, HOME... Dans Docker, DATABASE_URL
+        # et les autres réglages viennent de l'environnement (pas d'un fichier .env) : sans eux, le serveur
+        # s'arrête au démarrage de Django et l'agent repasse en appel direct (correctif d'intégration, Rôle 1).
+        params = StdioServerParameters(command=self.python, args=[str(self.server_script)], cwd=str(ROOT),
+                                       env=dict(os.environ))
         try:
             async with Client(params) as client:
                 self._client = client

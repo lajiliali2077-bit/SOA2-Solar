@@ -102,14 +102,17 @@ class Command(BaseCommand):
             )
 
         for username, role, gov, is_staff in USERS:
-            user, created = StakeholderUser.objects.get_or_create(
+            # update_or_create : un compte déjà présent (ancienne base, modification à la main) est
+            # remis dans l'état attendu ; le mot de passe n'est fixé qu'à la création.
+            user, created = StakeholderUser.objects.update_or_create(
                 username=username,
-             defaults={
-                 "role": role,
-                 "governorate": gov,
-                 "is_staff": is_staff,
-                 "is_superuser": is_staff,  # seul admin_national est staff : il devient aussi superutilisateur
-             },
+                defaults={
+                    "role": role,
+                    "governorate": gov,
+                    "is_staff": is_staff,
+                    "is_superuser": is_staff,  # seul admin_national est staff : il devient aussi superutilisateur
+                    "is_active": True,
+                },
             )
             if created:
                 user.set_password(SEED_PASSWORD)
