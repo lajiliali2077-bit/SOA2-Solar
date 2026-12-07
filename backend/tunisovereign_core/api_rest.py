@@ -12,15 +12,24 @@ Données (préfixe /api/v1/), filtrées selon le rôle (voir permissions.py) :
   GET  /api/v1/cooperatives/  et /api/v1/cooperatives/<id>/
   GET  /api/v1/readings/      mesures de compteur ; filtres : node, metric_type, from, to ; pagination
   GET  /api/v1/tariffs/       tarifs (lecture seule, pour tous les rôles)
-  GET  /api/v1/anomalies/     et /api/v1/anomalies/<id>/
+  GET  /api/v1/anomalies/     et /api/v1/anomalies/<id>/  (le membre voit celles de ses nœuds)
   POST /api/v1/anomalies/     (AGENT_SERVICE et NATIONAL_ADMIN seulement)
+
+Semaine 3 :
+  POST /api/v1/darja-intent/  commande en darija -> agent LangGraph (run_agent_from_text, Rôle 4)
+  GET  /api/v1/zk-receipts/   et /api/v1/zk-receipts/<id>/   reçus on-chain (preuve ZK + tx_hash)
+  GET  /api/v1/settlements/   et /api/v1/settlements/<id>/   règlements net-metering (+ crédit carbone)
 """
+import logging
+import sys
 from datetime import timedelta
 from datetime import timezone as dt_timezone
+from pathlib import Path
 
 from django.contrib.auth.password_validation import validate_password
+from django.db.models import Q
 from django.utils.dateparse import parse_datetime
-from rest_framework import generics, mixins, permissions, routers, serializers, viewsets
+from rest_framework import generics, mixins, permissions, routers, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
@@ -29,8 +38,12 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .billing import BillingError, compute_bill
 from .models import (
+    AgentLoopExecution,
     AnomalyAndForecastEvent,
+    CarbonCredit,
     CooperativeUnit,
+    NetMeteringSettlement,
+    OnChainZKReceipt,
     ResourceNodePlot,
     StakeholderUser,
     Tariff,
@@ -46,9 +59,15 @@ from .permissions import (
     cooperatives_visible_to,
     nodes_visible_to,
     readings_visible_to,
+    receipts_visible_to,
+    settlements_visible_to,
 )
 
+logger = logging.getLogger(__name__)
+
 MAX_BILL_DAYS = 366  # on refuse les factures sur plus d'un an
+MAX_DARJA_CHARS = 2000  # l'agent tronque darja_transcript à 2000 caractères : on refuse plus long
+ROOT = Path(__file__).resolve().parents[2]  # racine du dépôt (contient le dossier "agent")
 
 
 def parse_instant(value, name):
@@ -261,13 +280,247 @@ class TariffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, RoleScoped
 class AnomalyViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, RoleScopedViewSet
 ):
+    # Semaine 3 : lecture ouverte au membre de coopérative (anomalies de ses nœuds), comme en GraphQL
     queryset = AnomalyAndForecastEvent.objects.order_by("-detected_at")
     serializer_class = AnomalySerializer
-    read_roles = (Role.REGIONAL_AUDITOR, Role.NATIONAL_ADMIN, Role.AGENT_SERVICE)
+    read_roles = ALL_ROLES
     write_roles = FULL_ACCESS_ROLES
 
     def visible_to(self, user):
         return anomalies_visible_to(user)
+
+
+# ---------------------------------------------------------------------------
+# 5. Semaine 3 : reçus on-chain et règlements net-metering (lecture seule)
+# ---------------------------------------------------------------------------
+class ReceiptSerializer(serializers.ModelSerializer):
+    """
+    Reçu d'une preuve ZK ancrée sur la blockchain. public_inputs_json contient la preuve Groth16
+    (données publiques, revérifiables) ; le secret private_opening n'est jamais stocké en base.
+    """
+
+    settlement_id = serializers.SerializerMethodField()
+    agent_status = serializers.CharField(source="agent_execution.status", read_only=True)
+
+    class Meta:
+        model = OnChainZKReceipt
+        fields = [
+            "id", "agent_execution", "agent_status", "settlement_id", "zk_commitment_hash",
+            "tx_hash", "block_number", "network_name", "is_verified_on_chain",
+            "public_inputs_json", "created_at",
+        ]
+
+    def get_settlement_id(self, receipt):
+        settlement = getattr(receipt, "settlement", None)  # OneToOne inverse : absent -> None
+        return settlement.id if settlement else None
+
+
+class ReceiptViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, RoleScopedViewSet):
+    """Reçus on-chain. Filtres : ?verified=true|false &tx_hash=0x... &node=TOZ-001 (nœud prouvé)."""
+
+    queryset = OnChainZKReceipt.objects.select_related("agent_execution", "settlement").order_by("-created_at", "-id")
+    serializer_class = ReceiptSerializer
+
+    def visible_to(self, user):
+        return receipts_visible_to(user)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != "list":
+            return queryset
+        params = self.request.query_params
+        verified = params.get("verified")
+        if verified is not None:
+            if verified.lower() not in ("true", "false"):
+                raise serializers.ValidationError({"verified": "true ou false"})
+            queryset = queryset.filter(is_verified_on_chain=verified.lower() == "true")
+        if params.get("tx_hash"):
+            queryset = queryset.filter(tx_hash__iexact=params["tx_hash"])
+        if params.get("node"):
+            # le nœud prouvé : celui du règlement, sinon celui des pompes planifiées par l'exécution
+            node = params["node"]
+            queryset = queryset.filter(
+                Q(settlement__node__node_code=node) | Q(agent_execution__pump_schedules__node__node_code=node)
+            ).distinct()
+        return queryset
+
+
+class CarbonCreditSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CarbonCredit
+        fields = ["green_kwh", "co2_avoided_kg", "emission_factor_kg_per_kwh", "created_at"]
+
+
+class SettlementSerializer(serializers.ModelSerializer):
+    node_code = serializers.CharField(source="node.node_code", read_only=True)
+    tx_hash = serializers.CharField(source="zk_receipt.tx_hash", read_only=True, default=None)
+    carbon_credit = serializers.SerializerMethodField()
+
+    class Meta:
+        model = NetMeteringSettlement
+        fields = [
+            "id", "node", "node_code", "period_start", "period_end", "imported_kwh", "exported_kwh",
+            "import_cost_millimes", "export_credit_millimes", "net_amount_millimes", "status",
+            "zk_receipt", "tx_hash", "carbon_credit", "created_at",
+        ]
+
+    def get_carbon_credit(self, settlement):
+        # OneToOne inverse, préchargé par select_related ; absent -> RelatedObjectDoesNotExist (AttributeError)
+        credit = getattr(settlement, "carbon_credit", None)
+        return CarbonCreditSerializer(credit).data if credit else None
+
+
+class SettlementViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, RoleScopedViewSet):
+    """Règlements net-metering (écrits par l'agent, Rôle 4). Filtres : ?node=TOZ-001 &status=PENDING."""
+
+    queryset = NetMeteringSettlement.objects.select_related(
+        "node", "zk_receipt", "carbon_credit"
+    ).order_by("-period_start", "-id")
+    serializer_class = SettlementSerializer
+
+    def visible_to(self, user):
+        return settlements_visible_to(user)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != "list":
+            return queryset
+        params = self.request.query_params
+        if params.get("node"):
+            queryset = queryset.filter(node__node_code=params["node"])
+        settlement_status = params.get("status")
+        if settlement_status:
+            if settlement_status not in NetMeteringSettlement.Status.values:
+                raise serializers.ValidationError(
+                    {"status": f"Valeurs possibles : {NetMeteringSettlement.Status.values}"}
+                )
+            queryset = queryset.filter(status=settlement_status)
+        return queryset
+
+
+# ---------------------------------------------------------------------------
+# 6. Semaine 3 : commande en darija -> agent LangGraph (Rôle 4)
+# ---------------------------------------------------------------------------
+def _import_agent_from_text():
+    """Importe run_agent_from_text du Rôle 4 (dossier agent/ à la racine du dépôt)."""
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from agent.langgraph_agent import run_agent_from_text
+
+    return run_agent_from_text
+
+
+def _governorate_in_text(text):
+    """Gouvernorat cité dans la commande, par les règles déterministes du parseur darija (sans LLM)."""
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.append(str(ROOT))
+        from agent.skills.darja_parser import parse_rules
+    except ImportError:
+        return None
+    return parse_rules(text).get("governorate")
+
+
+class DarjaIntentSerializer(serializers.Serializer):
+    """Accepte {"text": "..."} ; {"message": "..."} aussi, format envoyé par la console du dashboard."""
+
+    text = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
+    message = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
+
+    def validate(self, attrs):
+        text = (attrs.get("text") or attrs.get("message") or "").strip()
+        if not text:
+            raise serializers.ValidationError({"text": "Commande vide : envoyer {\"text\": \"...\"}"})
+        if len(text) > MAX_DARJA_CHARS:
+            raise serializers.ValidationError({"text": f"Commande trop longue (maximum {MAX_DARJA_CHARS} caractères)"})
+        return {"text": text}
+
+
+def execution_summary(execution):
+    """Résumé d'une exécution de l'agent, renvoyé au client (console du dashboard)."""
+    intent = execution.parsed_intent_json or {}
+    receipt = OnChainZKReceipt.objects.filter(agent_execution=execution).first()
+    return {
+        "execution_id": execution.id,
+        "thread_id": execution.thread_id,
+        "trigger_source": execution.trigger_source,
+        "status": execution.status,
+        "transcript": execution.darja_transcript,
+        "intent": intent.get("intent"),
+        "governorate": intent.get("governorate"),
+        "node_code": intent.get("node_code"),
+        "confidence_score": execution.confidence_score,
+        "retry_count": execution.retry_count,
+        "skills_executed": execution.skills_executed,
+        "mcp_tools_invoked": [
+            {"tool": t.get("tool"), "mode": t.get("mode")} if isinstance(t, dict) else t
+            for t in (execution.mcp_tools_invoked or [])
+        ],
+        "final_recommendation": execution.final_recommendation,
+        "pump_schedules": [
+            {"node_code": s.node.node_code, "start": s.start, "end": s.end, "planned_kw": s.planned_kw,
+             "status": s.status}
+            for s in execution.pump_schedules.select_related("node").order_by("start")
+        ],
+        "tx_hash": receipt.tx_hash if receipt else None,
+        "is_verified_on_chain": receipt.is_verified_on_chain if receipt else None,
+        "created_at": execution.created_at,
+    }
+
+
+class DarjaIntentView(generics.GenericAPIView):
+    """
+    POST /api/v1/darja-intent/  {"text": "7arrek el pompe TOZ-002 fi Tozeur lil 9ayla"}
+
+    Lance l'agent (run_agent_from_text) et renvoie le résumé de l'exécution (201).
+    L'appel est synchrone : l'agent prévoit, optimise, prouve et règle on-chain (environ 1 minute).
+
+    Rôles : REGIONAL_AUDITOR (seulement pour son gouvernorat), NATIONAL_ADMIN, AGENT_SERVICE.
+    Un membre de coopérative ne lance pas l'agent : la commande déclenche une transaction on-chain.
+    Erreurs : 400 commande vide ou trop longue ; 401 non connecté ; 403 rôle ou gouvernorat interdit ;
+              503 agent indisponible (module absent ou erreur avant la création de l'exécution).
+    """
+
+    permission_classes = [RoleBasedPermission]
+    read_roles = ()  # pas de GET : seule l'écriture (POST) est prévue
+    write_roles = (Role.REGIONAL_AUDITOR, Role.NATIONAL_ADMIN, Role.AGENT_SERVICE)
+    serializer_class = DarjaIntentSerializer
+
+    # injectable dans les tests (sinon import réel de agent.langgraph_agent)
+    run_agent_from_text = None
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        text = serializer.validated_data["text"]
+
+        user = request.user
+        if user.role == Role.REGIONAL_AUDITOR:
+            cited = _governorate_in_text(text)
+            if cited and cited != user.governorate:
+                return Response(
+                    {"detail": f"Un auditeur de {user.governorate} ne peut pas commander l'agent pour {cited}."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        try:
+            run = type(self).run_agent_from_text or _import_agent_from_text()
+        except ImportError as erreur:
+            logger.error("Agent introuvable : %s", erreur)
+            return Response({"detail": "Agent indisponible (module agent.langgraph_agent introuvable)."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        try:
+            execution_id = run(text)
+        except ValueError as erreur:  # commande refusée par l'agent (ex. vide)
+            return Response({"text": str(erreur)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as erreur:  # l'agent n'a pas pu démarrer (base, configuration...)
+            logger.exception("Échec de run_agent_from_text")
+            return Response({"detail": f"Agent indisponible : {type(erreur).__name__}"},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        execution = AgentLoopExecution.objects.get(pk=execution_id)
+        return Response(execution_summary(execution), status=status.HTTP_201_CREATED)
 
 
 router = routers.DefaultRouter()
@@ -276,3 +529,5 @@ router.register("cooperatives", CooperativeViewSet, basename="cooperative")
 router.register("readings", ReadingViewSet, basename="reading")
 router.register("tariffs", TariffViewSet, basename="tariff")
 router.register("anomalies", AnomalyViewSet, basename="anomaly")
+router.register("zk-receipts", ReceiptViewSet, basename="zk-receipt")
+router.register("settlements", SettlementViewSet, basename="settlement")

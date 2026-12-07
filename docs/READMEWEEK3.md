@@ -72,12 +72,12 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 ```
 
 - **Rôle 1 :** test de bout en bout avec le vrai agent ; signature **HMAC** des paquets gRPC ; alerte **n8n** depuis la détection ; 46 nouveaux tests (détection, déclenchement, gRPC, seed, HMAC) ; Node et Anvil persistant dans Docker ; **UML** de classes, séquences et architecture ; intégration des branches.
-- **Rôle 2 :** routes REST restaurées après fusion (GraphQL conservé), journal complété. Les points d’accès `darja-intent`, `zk-receipts` et règlements restent à livrer.
+- **Rôle 2 :** points d’accès **`darja-intent`** (commande en darija → agent réel), **`zk-receipts`** et **`settlements`** ; visibilité REST alignée sur GraphQL (anomalies du membre, exécutions darija de l’auditeur) ; erreurs du Rôle 5 lisibles par l’agent via MCP ; 20 nouveaux tests.
 - **Rôle 3 :** GraphQL étendu (exécutions de l’agent, reçus, règlements, crédits carbone) avec prévention N+1 (27 tests) ; **dashboard à 6 onglets** ; **workflow n8n d’alerte Telegram** testé.
 - **Rôle 4 :** **agent réel** : graphe LangGraph (ReAct + Plan-and-Solve), optimiseur des pompes, passage par le serveur MCP, LLM Groq, entrée en **darija**, checkpointing PostgreSQL ; 52 tests.
 - **Rôle 5 :** chaîne blockchain intégrée à l’agent : preuve, transaction et reçu vérifié écrits en base par l’agent.
 
-**Ce qui manque encore :** écriture de `NetMeteringSettlement` et `CarbonCredit` par l’agent ; points d’accès `darja-intent` et `zk-receipts` ; temps réel (WebSockets/SSE) ; slides et vidéo.
+**Ce qui manque encore :** écriture de `NetMeteringSettlement` et `CarbonCredit` par l’agent ; branchement de la console du dashboard sur `darja-intent` ; temps réel (WebSockets/SSE) ; slides et vidéo.
 
 ---
 
@@ -86,7 +86,7 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | Rôle | Fait en Semaine 3 | Reste avant la remise |
 |---|---|---|
 | **1 — Ali** | Test de bout en bout avec l’agent réel et `TriggerUrgentAudit` ; HMAC gRPC ; alerte n8n ; tests de `detect_anomalies`, `agent_trigger`, serveur gRPC et seed ; Dockerfile (Node), Anvil `--state` ; `docs/uml.md` ; contrats et `.env.example` à jour ; décisions « qui écrit quoi » et facteur d’émission ; branches réunies dans `Alibranch` | Fusion dans `testmain` ; installation de zéro sur une seconde machine ; slides, vidéo, archive de remise |
-| **2 — Mohamed** | Routes REST restaurées après fusion, `/graphql/` gardée sans CSRF ; notes des incréments 1 et 2 | `darja-intent` (appel de `run_agent_from_text`), `zk-receipts`, règlements ; alignement des permissions avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md` |
+| **2 — Mohamed** | Routes REST restaurées après fusion ; `POST /api/v1/darja-intent/` (agent réel, contrôle du gouvernorat de l’auditeur) ; `GET /api/v1/zk-receipts/` et `/settlements/` ; visibilité alignée sur GraphQL (`agent_runs_visible_to`, `receipts_visible_to`, `settlements_visible_to`) ; erreurs du Rôle 5 transmises en clair par MCP ; `docs/mcp_tools.md` à jour ; 20 tests | Captures de l’API ; rejouer `SHIFT_PUMPS` jusqu’au `tx_hash` par l’API avec Anvil lancé ; segment de la vidéo |
 | **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; captures |
 | **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; 52 tests | Écrire `NetMeteringSettlement` et `CarbonCredit` ; démonstration `ESCALATED` pour la vidéo |
 | **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; cérémonie à plusieurs participants si le temps le permet |
@@ -139,13 +139,29 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 
 **Fichiers :** `agent_trigger.py`, `seed_solarsouk.py`, `grpc_service/server.py`, `grpc_service/telemetry_hmac.py`, `simulator/tunisian_simulator.py`, 4 fichiers de tests, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env.example`, `docs/`.
 
-### 4.2 Rôle 2 — Mohamed : API REST
+### 4.2 Rôle 2 — Mohamed : API REST, permissions, MCP
 
-- Routes REST restaurées dans `config/urls.py` après la fusion, `/graphql/` gardée avec `csrf_exempt`.
-- Journal `docs/notes_role2.md` restauré et complété (incréments 1 et 2 : JWT, permissions, mesures, tarifs, facture en millimes).
-- Reste à faire : `POST /api/v1/darja-intent/` (l’agent fournit déjà `run_agent_from_text(text) -> int`), `zk-receipts`, règlements.
+**Nouveaux points d’accès** (`backend/tunisovereign_core/api_rest.py`, JWT obligatoire) :
 
-> 🖊️ **À compléter par le Rôle 2** : points d’accès livrés (URL, format d’entrée et de sortie, codes d’erreur), alignement de `anomalies_visible_to` avec GraphQL, nouveaux tests, difficultés et choix.
+| Adresse | Entrée | Sortie | Rôles | Erreurs |
+|---|---|---|---|---|
+| `POST /api/v1/darja-intent/` | `{"text": "..."}` ou `{"message": "..."}` (format de la console du dashboard) | 201 : `execution_id`, `status`, `intent`, `governorate`, `node_code`, `confidence_score`, `skills_executed`, `mcp_tools_invoked`, `final_recommendation`, `pump_schedules`, `tx_hash`, `is_verified_on_chain` | auditeur (son gouvernorat uniquement), admin, agent | 400 vide ou > 2000 caractères ; 401 ; 403 rôle ou gouvernorat ; 503 agent indisponible |
+| `GET /api/v1/zk-receipts/` et `/<id>/` | filtres `verified=true\|false`, `tx_hash`, `node` | reçu : commitment, `tx_hash`, bloc, réseau, `is_verified_on_chain`, preuve Groth16, exécution et règlement liés | tous, filtré par rôle | 400 filtre invalide ; 403 reçu hors périmètre |
+| `GET /api/v1/settlements/` et `/<id>/` | filtres `node`, `status` | règlement en millimes, `tx_hash`, crédit carbone (kWh verts, CO₂, facteur) | tous, filtré par rôle | 400 statut invalide ; 403 hors périmètre |
+
+**`darja-intent`.** La vue appelle `run_agent_from_text` (Rôle 4) et répond une fois l’exécution terminée : appel synchrone, environ 1 minute pour un décalage de pompes (le client doit attendre au moins 120 s). Le membre de coopérative ne peut pas commander l’agent, car une commande peut aboutir à une transaction on-chain. Pour un auditeur, le gouvernorat cité est lu par les règles déterministes du parseur darija **avant** de lancer l’agent : une commande pour un autre gouvernorat donne 403, sans exécution.
+
+**Permissions alignées sur GraphQL** (`permissions.py`) :
+- `anomalies_visible_to` : le membre voit les anomalies de **ses** nœuds (avant : aucune, et 403 sur `/anomalies/`) ; les surcharges de feeder restent réservées à l’auditeur et à l’admin ;
+- nouvelles fonctions réutilisables par GraphQL : `agent_runs_visible_to` (l’auditeur voit aussi les exécutions darija sans anomalie et celles dont l’anomalie a été effacée par `--clear`), `settlements_visible_to`, `receipts_visible_to`.
+
+**Serveur MCP.** Les erreurs du Rôle 5 (Anvil arrêté, facteur d’émission absent, snarkjs absent…) arrivaient à l’agent sous la forme « Error executing tool », sans la raison. Elles sont maintenant transmises avec leur nom et leur message, et l’agent peut indiquer la vraie cause de l’escalade. `docs/mcp_tools.md` : 6 outils réels et tableau des erreurs.
+
+**Vérifié** (7 décembre, vrai agent, compte `auditeur_tozeur`) : « chnowa el wadh3iya fi Tozeur tawa ? » → 201, `STATUS_QUERY` / `TOZEUR`, `COMPLETED`, confiance 0,9, `forecast_peak_load` en `mode = mcp`, pointe prévue 98,3 % ; « 7arrek el pompe fi Sfax » → 403. Non rejoué par l’API : un `SHIFT_PUMPS` jusqu’au `tx_hash` (Anvil arrêté pendant l’essai).
+
+**Tests** : 20 nouveaux (`test_api_week3.py` : darja-intent avec un faux agent qui respecte le contrat 2.6, reçus, règlements, visibilité des exécutions), plus le test des anomalies adapté.
+
+**Fichiers :** `api_rest.py`, `permissions.py`, `config/urls.py`, `test_api_week3.py`, `test_permissions.py`, `mcp_server/solargrid_mcp.py`, `docs/mcp_tools.md`, `docs/notes_role2.md`.
 
 ### 4.3 Rôle 3 — Adem : GraphQL, dashboard, n8n
 
@@ -207,12 +223,12 @@ Voir le tableau du § 4.1 : chaîne exécutée de bout en bout avec le vrai agen
 | `test_models_0002.py`, **`test_detection_trigger.py`**, **`test_grpc_service.py`**, **`test_seed.py`** | 1 | 13 + 23 + 12 + 4 | ✅ |
 | **`grpc_service/test_telemetry_hmac.py`** | 1 | 7 | ✅ |
 | `agent/skills/test_irradiance_forecaster.py` | 1 | 12 | ✅ |
-| `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py` | 2 | 10 + 17 + 16 + 15 | ✅ |
+| `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py`, **`test_api_week3.py`** | 2 | 10 + 17 + 16 + 15 + 20 | ✅ |
 | `test_graphql.py`, `test_graphql_week3.py`, `test_graphql_nplus1.py` | 3 | 27 | ✅ |
 | `test_pump_optimizer.py`, `test_darja_parser.py`, `test_langgraph_agent.py`, `test_mcp_bridge.py` | 4 | 52 | ✅ |
 | `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19 | ✅ |
 | `contracts/test_zk_pipeline.py` (dont 5 sur Anvil) | 5 | 16 | ✅ |
-| **Total** | | **243** | **243 réussis, 0 échec** |
+| **Total** | | **263** | 243 réussis au 7 décembre (Rôle 1) + 20 du Rôle 2 : suite Django relancée par le Rôle 2, **157/157** ; les autres suites restent à relancer avant publication |
 
 Exécutés le 7 décembre 2026 sur `Alibranch` (Windows, Python 3.14, PostgreSQL 16) :
 - `python manage.py test tunisovereign_core` : 137 tests, base de test créée puis supprimée (données de démo intactes) ;
@@ -227,7 +243,7 @@ En gras : nouveaux fichiers de la Semaine 3 (Rôle 1). Les 46 nouveaux tests du 
 
 | Critère | Points | Fin de la Semaine 2 | Fin de la Semaine 3 |
 |---|---|---|---|
-| Backend REST + GraphQL + gRPC | 3,5 | 🟡 | 🟡 gRPC complet (flux client + **HMAC**) ; GraphQL étendu avec prévention N+1 ; REST : reste `zk-receipts`, `darja-intent`, règlements |
+| Backend REST + GraphQL + gRPC | 3,5 | 🟡 | ✅ gRPC complet (flux client + **HMAC**) ; GraphQL étendu avec prévention N+1 ; REST complet : `darja-intent`, `zk-receipts`, règlements, visibilité alignée sur GraphQL |
 | Modèles, UML, authentification, rôles | 2,5 | 🟡 UML en cours | ✅ Modèles, JWT, permissions ; **UML de classes et de séquence** (`docs/uml.md`) |
 | Simulateur + ML | 2 | ✅ | ✅ Détection désormais couverte par des tests automatisés |
 | Agent, MCP, Skills | 4 | 🟡 | ✅ Agent LangGraph réel via MCP, checkpointing, Groq ; 4 skills réelles (prévision, optimiseur, preuve ZK, darja) |
@@ -258,7 +274,8 @@ En gras : nouveaux fichiers de la Semaine 3 (Rôle 1). Les 46 nouveaux tests du 
 |---|---|
 | `NetMeteringSettlement` et `CarbonCredit` ne sont pas encore écrits | Rôle 4 (code d’exemple dans `contracts/ZK_DESIGN.md`, § 3) ; sinon onglets « crédits carbone » vides |
 | L’auditeur ne voit pas les exécutions lancées en darija (sans anomalie) dans GraphQL | Rôle 3 : filtrer aussi par `parsed_intent_json__governorate` |
-| REST et GraphQL ne donnent pas les mêmes anomalies à un membre de coopérative | Rôles 2 et 3 : aligner (proposition : ses nœuds uniquement) |
+| ~~REST et GraphQL ne donnent pas les mêmes anomalies à un membre de coopérative~~ | Résolu (Rôle 2) : ses nœuds uniquement, des deux côtés |
+| La console du dashboard attend 30 s, l’agent environ 1 min | Rôle 3 : `DARJA_INTENT_URL=/api/v1/darja-intent/` et délai d’attente à 120 s |
 | `TriggerUrgentAudit` sur une période déjà réglée renvoie un `tx_hash` vide | Limite assumée : le reçu reste rattaché à la première exécution (lien OneToOne) |
 | Quota gratuit Groq partagé | Sans réponse, l’agent garde son texte déterministe et termine normalement |
 | Données simulées | F1, pointe de Tozeur et crédits carbone sont mesurés sur nos propres données : à présenter comme une démonstration |
@@ -279,8 +296,9 @@ En gras : nouveaux fichiers de la Semaine 3 (Rôle 1). Les 46 nouveaux tests du 
 - [ ] Archive de remise, objet `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
 
 ### Rôle 2 — Mohamed
-- [ ] `POST /api/v1/darja-intent/` (appelle `run_agent_from_text`), `GET /api/v1/zk-receipts/`.
-- [ ] Aligner `anomalies_visible_to` avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md`.
+- [x] `POST /api/v1/darja-intent/` (appelle `run_agent_from_text`), `GET /api/v1/zk-receipts/`, `GET /api/v1/settlements/`.
+- [x] Aligner `anomalies_visible_to` avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md`.
+- [ ] Rejouer un `SHIFT_PUMPS` par l’API jusqu’au `tx_hash` (Anvil lancé) ; captures de l’API pour les slides.
 
 ### Rôle 3 — Adem
 - [ ] Exécutions darija visibles pour l’auditeur ; `DARJA_INTENT_URL` ; captures des 6 onglets et de l’alerte Telegram.
@@ -357,7 +375,7 @@ python -m unittest contracts.test_zk_pipeline
 | Dossier ou fichier | Contenu | Propriétaire | État fin Semaine 3 |
 |---|---|---|---|
 | `backend/tunisovereign_core/` (`models.py`, `migrations/`, `ml_anomaly.py`, `agent_trigger.py`, commandes) | Modèles, ML, détection, déclenchement de l’agent, alerte n8n | Rôle 1 | ✅ |
-| `backend/tunisovereign_core/api_rest.py`, `billing.py`, `permissions.py` | API REST, facture, permissions | Rôle 2 | 🟡 `zk-receipts`, `darja-intent`, règlements à faire |
+| `backend/tunisovereign_core/api_rest.py`, `billing.py`, `permissions.py` | API REST (dont `darja-intent`, `zk-receipts`, `settlements`), facture, permissions | Rôle 2 | ✅ |
 | `backend/tunisovereign_core/schema_graphql.py` | GraphQL | Rôle 3 | ✅ |
 | `grpc_service/`, `protos/`, `simulator/` | gRPC (HMAC), simulateur | Rôle 1 | ✅ |
 | `agent/langgraph_agent.py`, `agent/mcp_bridge.py`, `agent/llm.py` | Agent LangGraph, pont MCP, LLM | Rôle 4 | ✅ |
@@ -375,7 +393,7 @@ python -m unittest contracts.test_zk_pipeline
 |---|---|---|---|
 | Skills `IrradianceAndLoadForecasterSkill`, `PumpPeakShavingOptimizerSkill`, `ZKGreenEnergyOriginProverSkill` et serveur `SolarGridMCP` | § 3 | ✅ | Les 3 skills sont réelles, appelées via MCP |
 | Périmètre : 4 gouvernorats, surcharge > 92 %, pompes 10 h–15 h | § 3 | ✅ | Repris tels quels |
-| REST (DRF) : cooperatives, telemetry, anomalies, zk-receipts, darja-intent ; inscription et connexion | 1.1 | 🟡 | `zk-receipts` et `darja-intent` à livrer |
+| REST (DRF) : cooperatives, telemetry, anomalies, zk-receipts, darja-intent ; inscription et connexion | 1.1 | ✅ | Tous livrés ; `darja-intent` vérifié avec l’agent réel |
 | GraphQL (Strawberry) imbriqué avec DataLoader | 1.2 | 🟡 | Imbriqué et filtré par rôle ; N+1 évité par préchargement, sans DataLoader |
 | gRPC (proto3) : flux client, signature HMAC | 1.3 | ✅ | 33 600 mesures signées ; paquets falsifiés rejetés |
 | Temps réel (WebSockets ou SSE) | § 1, 6.1 | ⬜ | Rôle 3, si le temps le permet |
@@ -388,7 +406,7 @@ python -m unittest contracts.test_zk_pipeline
 | Au moins 3 classes Skill réutilisables, testées | 4.3 | ✅ | 4 skills (+ darja) |
 | Contrat Solidity déployé via Web3.py, `tx_hash` stocké dans Django | 5.1 | ✅ | Écrit par l’agent, vérifié de bout en bout |
 | Preuve de conformité au quota sans fuite de données | 5.2 | ✅ | Groth16 ; limites documentées |
-| Dashboard : carte, graphes, trace de l’agent, console, vérificateur ; n8n | 6.1 | 🟡 | 6 onglets et n8n faits ; console en attente de `darja-intent` ; graphes non temps réel |
+| Dashboard : carte, graphes, trace de l’agent, console, vérificateur ; n8n | 6.1 | 🟡 | 6 onglets et n8n faits ; `darja-intent` livré, console à brancher (`DARJA_INTENT_URL`) ; graphes non temps réel |
 | `docker compose up` seul ; README d’architecture | 6.2 | 🟡 | Tous les services démarrent avec `up` ; données de démo par `run --rm simulate` ; architecture dans `docs/uml.md` |
 | Remise : code, slides, vidéo | § 7.1 | ⬜ | § 8 |
 

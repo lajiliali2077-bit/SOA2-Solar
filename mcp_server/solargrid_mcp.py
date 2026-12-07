@@ -199,18 +199,33 @@ def optimize_pump_schedule(feeder_id: int, forecast: dict[str, Any]) -> dict[str
     return fonction(feeder_id, forecast)
 
 
+def _call_with_clear_error(nom, fonction, *args):
+    """
+    Appelle une fonction du Rôle 5 et transforme ses erreurs prévues (EmissionFactorError, ZKProverUnavailable,
+    ConnectionError, PeriodAlreadySettledError...) en ToolError lisible. Sans cela, le client ne recevait que
+    « Error executing tool <nom> » et l'agent escaladait sans pouvoir dire pourquoi (Semaine 3).
+    """
+    try:
+        return fonction(*args)
+    except ToolError:
+        raise
+    except Exception as erreur:
+        log.warning("%s a échoué : %s: %s", nom, type(erreur).__name__, erreur)
+        raise ToolError(f"{type(erreur).__name__}: {erreur}") from erreur
+
+
 @mcp.tool()
 def prove_green_origin(node_code: str, period_start: str, period_end: str, green_kwh: float, quota_kwh: float) -> dict[str, Any]:
     """Engagement (commitment) prouvant que green_kwh <= quota_kwh sans révéler green_kwh (fonction du Rôle 5)."""
     fonction = _skill("agent.skills.zk_origin_prover", "prove_green_origin", _stub_prove)
-    return fonction(node_code, period_start, period_end, green_kwh, quota_kwh)
+    return _call_with_clear_error("prove_green_origin", fonction, node_code, period_start, period_end, green_kwh, quota_kwh)
 
 
 @mcp.tool()
 def settle_on_chain(commitment_hash: str, public_inputs: dict[str, Any]) -> dict[str, Any]:
     """Enregistre le commitment sur la blockchain pour le règlement net-metering et le token carbone (fonction du Rôle 5)."""
     fonction = _skill("contracts.web3_zk_client", "settle_on_chain", _stub_settle)
-    return fonction(commitment_hash, public_inputs)
+    return _call_with_clear_error("settle_on_chain", fonction, commitment_hash, public_inputs)
 
 
 if __name__ == "__main__":

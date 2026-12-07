@@ -12,7 +12,8 @@ Deux sortes de règles dans ce fichier :
    d'utiliser cette adresse (lecture / écriture) ?". Sinon : erreur 403.
 
 Résumé des rôles :
-  COOP_MEMBER      -> seulement ses propres nœuds, et leur coopérative / feeder
+  COOP_MEMBER      -> seulement ses propres nœuds, et leur coopérative / feeder,
+                      les anomalies, règlements et reçus de ses nœuds (pas la trace de l'agent)
   REGIONAL_AUDITOR -> tout ce qui est dans son gouvernorat
   NATIONAL_ADMIN   -> tout
   AGENT_SERVICE    -> tout (il doit tout lire pour travailler, et il écrit les événements)
@@ -21,9 +22,12 @@ from django.db.models import Q
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .models import (
+    AgentLoopExecution,
     AnomalyAndForecastEvent,
     CooperativeUnit,
     Feeder,
+    NetMeteringSettlement,
+    OnChainZKReceipt,
     ResourceNodePlot,
     StakeholderUser,
     TelemetryReading,
@@ -100,7 +104,56 @@ def anomalies_visible_to(user):
     if role == Role.REGIONAL_AUDITOR:
         gov = user.governorate
         return events.filter(Q(feeder__governorate=gov) | Q(node__feeder__governorate=gov))
-    return events.none()  # un membre de coopérative ne consulte pas les anomalies
+    if role == Role.COOP_MEMBER:
+        # Semaine 3 : aligné sur GraphQL (Rôle 3) : les anomalies de SES nœuds,
+        # jamais les surcharges de feeder (elles concernent tout le réseau local).
+        return events.filter(node__in=nodes_visible_to(user))
+    return events.none()
+
+
+def agent_runs_visible_to(user):
+    """
+    Exécutions de l'agent. Un membre de coopérative ne voit pas la trace de l'agent.
+    L'auditeur voit les exécutions de son gouvernorat, qu'elles viennent d'une anomalie,
+    d'une commande en darija (sans anomalie : gouvernorat dans parsed_intent_json) ou
+    qu'elles aient planifié des pompes de son gouvernorat (anomalie effacée par --clear).
+    """
+    role = _role(user)
+    runs = AgentLoopExecution.objects.all()
+    if role in FULL_ACCESS_ROLES:
+        return runs
+    if role == Role.REGIONAL_AUDITOR:
+        gov = user.governorate
+        return runs.filter(
+            Q(anomaly__in=anomalies_visible_to(user))
+            | Q(parsed_intent_json__governorate=gov)
+            | Q(pump_schedules__node__feeder__governorate=gov)
+        ).distinct()
+    return runs.none()
+
+
+def settlements_visible_to(user):
+    """Règlements net-metering : ceux des nœuds que la personne peut voir."""
+    return NetMeteringSettlement.objects.filter(node__in=nodes_visible_to(user))
+
+
+def receipts_visible_to(user):
+    """
+    Reçus on-chain. Tout le monde voit les reçus des règlements de ses nœuds ;
+    l'auditeur voit en plus les reçus des exécutions de l'agent qu'il peut voir.
+    """
+    role = _role(user)
+    receipts = OnChainZKReceipt.objects.all()
+    if role in FULL_ACCESS_ROLES:
+        return receipts
+    by_settlement = Q(settlement__in=settlements_visible_to(user))
+    if role == Role.REGIONAL_AUDITOR:
+        return receipts.filter(
+            by_settlement | Q(agent_execution__in=agent_runs_visible_to(user))
+        ).distinct()
+    if role == Role.COOP_MEMBER:
+        return receipts.filter(by_settlement).distinct()
+    return receipts.none()
 
 
 # ---------------------------------------------------------------------------

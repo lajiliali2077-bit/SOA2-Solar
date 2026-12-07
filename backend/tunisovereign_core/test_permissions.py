@@ -134,7 +134,16 @@ class CooperativesTests(BaseCase):
 class AnomaliesTests(BaseCase):
     def test_lecture_selon_le_role(self):
         self.assertEqual(self.client_de(None).get("/api/v1/anomalies/").status_code, 401)
-        self.assertEqual(self.client_de(self.coop_toz).get("/api/v1/anomalies/").status_code, 403)
+
+        # Semaine 3 (aligné sur GraphQL) : le membre voit les anomalies de SES nœuds, pas celles du feeder
+        reponse = self.client_de(self.coop_toz).get("/api/v1/anomalies/")
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.data["count"], 0)
+        reponse = self.client_de(self.coop_sfx).get("/api/v1/anomalies/")
+        self.assertEqual([a["id"] for a in reponse.data["results"]], [self.anomalie_sfx.id])
+        self.assertEqual(
+            self.client_de(self.coop_toz).get(f"/api/v1/anomalies/{self.anomalie_sfx.id}/").status_code, 403
+        )
 
         reponse = self.client_de(self.auditeur).get("/api/v1/anomalies/")
         self.assertEqual(reponse.status_code, 200)
@@ -196,7 +205,8 @@ class FonctionsPourGraphQL(BaseCase):
     def test_noeuds_et_anomalies(self):
         self.assertEqual(list(nodes_visible_to(self.coop_toz)), [self.n1])
         self.assertEqual(list(anomalies_visible_to(self.auditeur)), [self.anomalie_toz])
-        self.assertEqual(anomalies_visible_to(self.coop_toz).count(), 0)
+        self.assertEqual(anomalies_visible_to(self.coop_toz).count(), 0)  # surcharge feeder : pas pour le membre
+        self.assertEqual(list(anomalies_visible_to(self.coop_sfx)), [self.anomalie_sfx])  # anomalie de son nœud
         self.assertEqual(readings_visible_to(self.coop_toz).count(), 0)  # aucune mesure dans ce jeu de test
 
     def test_inconnu_ne_voit_rien(self):
