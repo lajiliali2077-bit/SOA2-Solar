@@ -3,7 +3,8 @@ API REST de SolarSouk-STEG (Rôle 2).
 
 Authentification JWT :
   POST /api/auth/register/  -> créer un compte (toujours COOP_MEMBER)
-  POST /api/auth/login/     -> obtenir un jeton d'accès (access) et un jeton de rafraîchissement (refresh)
+  POST /api/auth/login/     -> obtenir un jeton d'accès (access) et un jeton de rafraîchissement (refresh) ;
+                               le jeton porte role, governorate et wallet_address (énoncé § 2.2)
   POST /api/auth/refresh/   -> obtenir un nouveau jeton d'accès à partir du refresh
 
 Données (préfixe /api/v1/), filtrées selon le rôle (voir permissions.py) :
@@ -11,6 +12,7 @@ Données (préfixe /api/v1/), filtrées selon le rôle (voir permissions.py) :
   GET  /api/v1/nodes/<id>/bill/?start=...&end=...   facture d'un nœud (millimes entiers)
   GET  /api/v1/cooperatives/  et /api/v1/cooperatives/<id>/
   GET  /api/v1/readings/      mesures de compteur ; filtres : node, metric_type, from, to ; pagination
+  GET  /api/v1/telemetry/     même ressource, sous le nom de l'énoncé (§ 1.1)
   GET  /api/v1/tariffs/       tarifs (lecture seule, pour tous les rôles)
   GET  /api/v1/anomalies/     et /api/v1/anomalies/<id>/  (le membre voit celles de ses nœuds)
   POST /api/v1/anomalies/     (AGENT_SERVICE et NATIONAL_ADMIN seulement)
@@ -104,11 +106,14 @@ def parse_instant(value, name):
 # 1. Connexion : le jeton contient le rôle et le gouvernorat de la personne
 # ---------------------------------------------------------------------------
 class SolarTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Énoncé § 2.2 : le jeton porte le rôle, le gouvernorat et l'adresse de portefeuille (null si absente)."""
+
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
         token["role"] = user.role
         token["governorate"] = user.governorate
+        token["wallet_address"] = user.wallet_address or None
         return token
 
 
@@ -121,11 +126,19 @@ class LoginView(TokenObtainPairView):
 # ---------------------------------------------------------------------------
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
+    # Adresse Ethereum facultative : c'est elle qui recevra les tokens carbone TSCO2 (Rôle 5)
+    wallet_address = serializers.RegexField(
+        r"^0x[0-9a-fA-F]{40}$", required=False, allow_null=True, allow_blank=True,
+        error_messages={"invalid": "Adresse Ethereum attendue : 0x suivi de 40 caractères hexadécimaux."},
+    )
 
     class Meta:
         model = StakeholderUser
-        fields = ["id", "username", "email", "password", "governorate", "role"]
+        fields = ["id", "username", "email", "password", "governorate", "wallet_address", "role"]
         read_only_fields = ["id", "role"]  # le client ne peut pas choisir son rôle
+
+    def validate_wallet_address(self, value):
+        return value or None  # chaîne vide -> pas de portefeuille
 
     def create(self, validated_data):
         # create_user chiffre le mot de passe (on ne le stocke jamais en clair)
@@ -710,6 +723,8 @@ router = routers.DefaultRouter()
 router.register("nodes", NodeViewSet, basename="node")
 router.register("cooperatives", CooperativeViewSet, basename="cooperative")
 router.register("readings", ReadingViewSet, basename="reading")
+# Nom de l'énoncé (§ 1.1) : /api/v1/telemetry/ ; mêmes données, filtres et règles que /readings/ (gardé pour compatibilité)
+router.register("telemetry", ReadingViewSet, basename="telemetry")
 router.register("tariffs", TariffViewSet, basename="tariff")
 router.register("anomalies", AnomalyViewSet, basename="anomaly")
 router.register("zk-receipts", ReceiptViewSet, basename="zk-receipt")

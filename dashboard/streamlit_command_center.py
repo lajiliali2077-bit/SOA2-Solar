@@ -480,13 +480,15 @@ def panel_chain(token: str):
 # ---------------------------------------------------------------------------
 # Panneau : console interactive de l'agent (en attente de darja-intent, Rôle 2)
 # ---------------------------------------------------------------------------
+
 @guarded
 def panel_console(token: str):
     endpoint = os.getenv("DARJA_INTENT_URL", "").strip()
+
     if not endpoint:
         st.info(
-            "Endpoint `darja-intent` (Rôle 2) non configuré. "
-            "Ajoutez `DARJA_INTENT_URL=/api/v1/darja-intent/` dans `.env`."
+            "Endpoint Darja non configuré. "
+            "Ajoutez DARJA_INTENT_URL=/api/v1/darja-intent/ dans .env."
         )
 
     prompt = st.text_area(
@@ -494,53 +496,265 @@ def panel_console(token: str):
         placeholder="Ex. : 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla",
         key="console_prompt",
     )
+
     if st.button("Envoyer à l'agent", key="console_send", disabled=not endpoint):
-        if prompt.strip():
+        if not prompt.strip():
+            st.warning("Veuillez saisir une commande.")
+        else:
             url = f"{BASE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
-            with st.spinner("L'agent analyse la demande (20 s à 1 min)..."):
-                r = requests.post(
-                    url,
-                    json={"message": prompt.strip()},
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=120,
-                )
-            if r.status_code == 403:
-                st.error(
-                    "Accès refusé (HTTP 403) : seuls l'auditeur (sur son gouvernorat), "
-                    "l'admin et l'agent peuvent commander l'agent."
-                )
-            elif r.status_code == 404:
-                st.warning("Endpoint pas encore disponible (HTTP 404).")
-            elif r.status_code in (400, 503):
-                st.warning(f"Requête non aboutie (HTTP {r.status_code}) : {r.text}")
-            else:
-                r.raise_for_status()
-                res = r.json()
-                st.success(
-                    f"Exécution #{res.get('execution_id')} — {res.get('status')} "
-                    f"({res.get('intent')} · {res.get('governorate') or '—'})"
-                )
-                if res.get("final_recommendation"):
-                    st.write(res["final_recommendation"])
-                if res.get("tx_hash"):
-                    st.caption(
-                        f"tx_hash : `{res['tx_hash']}` · "
-                        f"vérifié on-chain : {res.get('is_verified_on_chain')}"
+            headers = {"Authorization": f"Bearer {token}"}
+
+            try:
+                with st.spinner("Envoi de la commande..."):
+                    response = requests.post(
+                        url,
+                        params={"async": "true"},
+                        json={"text": prompt.strip()},
+                        headers=headers,
+                        timeout=15,
                     )
-                with st.expander("Réponse JSON complète"):
-                    st.json(res)
-                st.cache_data.clear()
+
+                if response.status_code == 403:
+                    st.error("Accès refusé : rôle ou gouvernorat non autorisé.")
+                elif response.status_code == 400:
+                    st.warning(f"Commande invalide : {response.text}")
+                elif response.status_code == 429:
+                    retry_after = response.headers.get("Retry-After", "?")
+                    st.warning(
+                        f"Limite de commandes atteinte. Réessayez dans {retry_after} secondes."
+                    )
+                elif response.status_code == 503:
+                    st.error(f"Agent indisponible : {response.text}")
+                else:
+                    response.raise_for_status()
+                    job = response.json()
+
+                    if response.status_code != 202 or not job.get("status_url"):
+                        st.error("Réponse asynchrone inattendue de l'API.")
+                    else:
+                        status_url = (
+                            f"{BASE_URL.rstrip('/')}/"
+                            f"{job['status_url'].lstrip('/')}"
+                        )
+
+                        st.info(f"Commande envoyée · ID : {job['request_id']}")
+
+                        progress = st.progress(0)
+                        result = None
+
+                        with st.spinner("L'agent travaille..."):
+                            for attempt in range(120):
+                                time.sleep(1)
+
+                                poll = requests.get(
+                                    status_url,
+                                    headers=headers,
+                                    timeout=10,
+                                )
+
+                                if poll.status_code == 404:
+                                    st.error(
+                                        "Commande introuvable ou expirée."
+                                    )
+                                    break
+
+                                if poll.status_code == 403:
+                                    st.error(
+                                        "Vous n'avez pas accès au résultat de cette commande."
+                                    )
+                                    break
+
+                                poll.raise_for_status()
+                                result = poll.json()
+
+                                current_status = result.get("status", "UNKNOWN")
+                                progress.progress((attempt + 1) / 120)
+
+                                if current_status != "RUNNING":
+                                    break
+                            else:
+                                st.warning(
+                                    "Délai dépassé. La commande peut encore être "
+                                    "en cours côté serveur."
+                                )
+                                result = None
+
+                        if result:
+                            final_status = result.get("status")
+
+                            if final_status in ("ERROR", "REJECTED"):
+                                st.error(
+                                    f"Commande {final_status} : "
+                                    f"{result.get('detail', 'Aucun détail fourni.')}"
+                                )
+                                with st.expander("Détails"):
+                                    st.json(result)
+
+                            else:
+                                st.success(
+                                    f"Exécution #{result.get('execution_id', job['request_id'])}"
+                                    f" — {final_status}"
+                                )
+
+                                if result.get("final_recommendation"):
+                                    st.write(result["final_recommendation"])
+
+                                if result.get("tx_hash"):
+                                    st.caption(
+                                        f"tx_hash : `{result['tx_hash']}` · "
+                                        f"Vérifié on-chain : "
+                                        f"{result.get('is_verified_on_chain')}"
+                                    )
+
+                                with st.expander("Réponse JSON complète"):
+                                    st.json(result)
+
+                                st.cache_data.clear()
+
+            except requests.exceptions.Timeout:
+                st.error("Délai de connexion dépassé pendant la communication avec l'API.")
+            except requests.exceptions.RequestException as error:
+                st.error(f"Erreur de communication avec l'API : {error}")
 
     st.markdown("---")
     st.markdown("**Dernières exécutions de l'agent (GraphQL)**")
+
     runs = graphql(
         "{ agentRuns(limit: 5) { threadId status triggerSource confidenceScore createdAt } }",
         token,
     )["agentRuns"]
+
     if not runs:
         st.caption("Aucune exécution de l'agent visible pour ce compte pour l'instant.")
     else:
         st.dataframe(runs)
+
+
+@guarded
+def panel_schedules(token: str):
+    st.subheader("Validation des plannings de pompes")
+    st.caption(
+        "Consultez les propositions de l'agent et prenez une décision. "
+        "Les permissions sont contrôlées par l'API."
+    )
+
+    headers = {"Authorization": f"Bearer {token}"}
+    base_url = f"{BASE_URL.rstrip('/')}/api/v1/pump-schedules/"
+
+    if st.button("Actualiser les plannings", key="refresh_schedules"):
+        st.rerun()
+
+    try:
+        response = requests.get(
+            base_url,
+            params={"status": "PROPOSED"},
+            headers=headers,
+            timeout=15,
+        )
+
+        if response.status_code == 403:
+            st.error("Accès refusé : vous ne pouvez pas consulter ces plannings.")
+            return
+
+        response.raise_for_status()
+        data = response.json()
+
+        # DRF peut retourner une liste ou un objet paginé.
+        schedules = data.get("results", []) if isinstance(data, dict) else data
+
+    except requests.exceptions.RequestException as error:
+        st.error(f"Erreur lors du chargement des plannings : {error}")
+        return
+
+    if not schedules:
+        st.info("Aucun planning proposé pour les nœuds visibles par ce compte.")
+        return
+
+    st.write(f"**{len(schedules)} planning(s) proposé(s)**")
+
+    for schedule in schedules:
+        schedule_id = schedule["id"]
+        node_code = schedule.get("node_code", "Nœud inconnu")
+        start = schedule.get("start", "Date inconnue")
+        end = schedule.get("end", "Date inconnue")
+        planned_kw = schedule.get("planned_kw", "N/A")
+
+        with st.container(border=True):
+            st.markdown(f"**Planning #{schedule_id} — {node_code}**")
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                st.caption("Début")
+                st.write(start)
+
+            with col2:
+                st.caption("Fin")
+                st.write(end)
+
+            st.write(f"Puissance prévue : **{planned_kw} kW**")
+
+            col_approve, col_cancel = st.columns(2)
+
+            with col_approve:
+                approve_clicked = st.button(
+                    "Approuver",
+                    key=f"approve_schedule_{schedule_id}",
+                    use_container_width=True,
+                )
+
+            with col_cancel:
+                cancel_clicked = st.button(
+                    "Annuler",
+                    key=f"cancel_schedule_{schedule_id}",
+                    use_container_width=True,
+                )
+
+            action_name = None
+
+            if approve_clicked:
+                action_name = "approve"
+            elif cancel_clicked:
+                action_name = "cancel"
+
+            if action_name:
+                try:
+                    action_response = requests.post(
+                        f"{base_url}{schedule_id}/{action_name}/",
+                        headers=headers,
+                        timeout=15,
+                    )
+
+                    if action_response.status_code == 403:
+                        st.error(
+                            "Action refusée : votre rôle ou votre gouvernorat "
+                            "ne permet pas cette décision."
+                        )
+
+                    elif action_response.status_code == 409:
+                        st.warning(
+                            "Ce planning a déjà été décidé ou son créneau est terminé. "
+                            "Actualisez la liste."
+                        )
+
+                    elif action_response.status_code == 404:
+                        st.warning("Planning introuvable. Actualisez la liste.")
+
+                    else:
+                        action_response.raise_for_status()
+
+                        new_status = action_response.json().get("status", "MODIFIÉ")
+
+                        if action_name == "approve":
+                            st.success(f"Planning approuvé : {new_status}")
+                        else:
+                            st.success(f"Planning annulé : {new_status}")
+
+                        st.rerun()
+
+                except requests.exceptions.RequestException as error:
+                    st.error(f"Erreur pendant la décision : {error}")
+
 
 
 # ---------------------------------------------------------------------------
@@ -565,7 +779,8 @@ except Exception as error:  # noqa: BLE001
     st.error(f"Erreur : {error}")
     st.stop()
 
-tab_map, tab_load, tab_anomalies, tab_agent, tab_chain, tab_console = st.tabs(
+
+tab_map, tab_load, tab_anomalies, tab_agent, tab_chain, tab_console, tab_schedules = st.tabs(
     [
         "Carte et feeders",
         "Charge d'un feeder",
@@ -573,8 +788,10 @@ tab_map, tab_load, tab_anomalies, tab_agent, tab_chain, tab_console = st.tabs(
         "Agent",
         "Transactions on-chain",
         "Console de l'agent",
+        "Validation des plannings",
     ]
 )
+
 with tab_map:
     panel_map(feeders, token)
 with tab_load:
@@ -587,6 +804,10 @@ with tab_chain:
     panel_chain(token)
 with tab_console:
     panel_console(token)
+with tab_schedules:
+    panel_schedules(token)
+
+
 
 if live_sse:
     snap = fetch_sse_snapshot(token)
