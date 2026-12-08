@@ -529,6 +529,69 @@ def run_agent_from_text(text: str, trigger_source: str = "Darja_Voice") -> int:
     return _execute(execution, {"darja_text": text.strip()})
 
 
+def _settlement_amounts(node, start, end) -> dict:
+    """Montants du règlement avec les noms des champs du modèle (billing.py, Rôle 2)."""
+    from tunisovereign_core import billing
+
+    if hasattr(billing, "settlement_amounts"):
+        return billing.settlement_amounts(node, start, end)
+    bill = billing.compute_bill(node, start, end)  # même calcul, avant l'ajout de settlement_amounts
+    return {
+        "imported_kwh": bill["total_import_kwh"],
+        "exported_kwh": bill["total_export_kwh"],
+        "import_cost_millimes": bill["total_import_cost_millimes"],
+        "export_credit_millimes": bill["total_export_credit_millimes"],
+        "net_amount_millimes": bill["net_amount_millimes"],
+    }
+
+
+def _period_is_complete(node, start, end) -> bool:
+    from tunisovereign_core import billing
+
+    return bool(getattr(billing, "period_is_complete", lambda *args: False)(node, start, end))
+
+
+def write_settlement(state: dict, proof: dict, recu) -> str:
+    """Écrit le NetMeteringSettlement de la période prouvée, le relie au reçu, puis le CarbonCredit.
+
+    Décision d'équipe (Rôles 2, 4 et 5) : le Rôle 4 écrit la table ; la période est celle de la preuve
+    (créneau de pompage planifié) ; les montants viennent de billing.settlement_amounts (Rôle 2) ; tant que
+    les mesures de la période ne sont pas toutes arrivées, le règlement reste PENDING (montants à 0, recalculés
+    plus tard sans doublon) ; le crédit carbone vient de proof["carbon_credit"] (Rôle 5).
+    Idempotent : update_or_create et get_or_create, aucun doublon si l'agent est relancé.
+    Renvoie une phrase pour la recommandation ; une erreur ici n'annule pas le reste de l'exécution.
+    """
+    from django.db import transaction
+    from tunisovereign_core.models import CarbonCredit, NetMeteringSettlement, ResourceNodePlot
+
+    target = state.get("proof_target") or {}
+    try:
+        with transaction.atomic():  # point de sauvegarde : en cas d'erreur, seul le règlement est annulé
+            node = ResourceNodePlot.objects.get(node_code=target["node_code"])
+            start = datetime.fromisoformat(target["period_start"])
+            end = datetime.fromisoformat(target["period_end"])
+            status = (NetMeteringSettlement.Status.SETTLED if _period_is_complete(node, start, end)
+                      else NetMeteringSettlement.Status.PENDING)
+            settlement, _ = NetMeteringSettlement.objects.update_or_create(
+                node=node, period_start=start, period_end=end,
+                defaults={**_settlement_amounts(node, start, end), "status": status},
+            )
+            if settlement.zk_receipt_id is None:
+                settlement.zk_receipt = recu
+                settlement.save(update_fields=["zk_receipt"])
+            credit = None
+            if proof.get("carbon_credit"):  # absent avec un stub : pas de crédit carbone inventé
+                credit, _ = CarbonCredit.objects.get_or_create(settlement=settlement,
+                                                               defaults=proof["carbon_credit"])
+    except Exception as exc:
+        log.warning("Règlement non écrit : %s", exc)
+        return f"Règlement net-metering non écrit ({type(exc).__name__}: {str(exc)[:150]})."
+    text = f"Règlement {settlement.status} enregistré pour {node.node_code} (n° {settlement.id})"
+    if credit:
+        text += f", crédit carbone : {credit.co2_avoided_kg:.2f} kg de CO2 évités"
+    return text + "."
+
+
 def _execute(execution, initial: dict) -> int:
     """Exécute le graphe pour une AgentLoopExecution déjà créée (RUNNING) et enregistre le résultat."""
     from django.db import transaction
@@ -572,9 +635,10 @@ def _execute(execution, initial: dict) -> int:
         if proof and receipt:
             existing = OnChainZKReceipt.objects.filter(zk_commitment_hash=proof["commitment_hash"]).first()
             if existing:  # même planning déjà prouvé par une exécution précédente : pas de doublon
+                recu = existing
                 execution.final_recommendation += (f" Preuve identique déjà ancrée par l'exécution "
-                                                   f"{existing.agent_execution_id} : reçu non dupliqué.")
-                execution.save(update_fields=["final_recommendation"])
+                                                   f"{existing.agent_execution_id} (transaction {existing.tx_hash}) : "
+                                                   f"reçu non dupliqué.")
             else:
                 # Vraie version du Rôle 5 : champs exacts de OnChainZKReceipt dans receipt["onchain_receipt"]
                 # (la preuve est dans public_inputs ; private_opening n'est jamais stocké).
@@ -587,6 +651,12 @@ def _execute(execution, initial: dict) -> int:
                     "is_verified_on_chain": bool(receipt.get("is_verified")),
                 }
                 fields = {**fields, "network_name": str(fields["network_name"])[:32]}
-                OnChainZKReceipt.objects.get_or_create(tx_hash=fields["tx_hash"],
-                                                       defaults={"agent_execution": execution, **fields})
+                recu, _ = OnChainZKReceipt.objects.get_or_create(tx_hash=fields["tx_hash"],
+                                                                 defaults={"agent_execution": execution, **fields})
+            execution.final_recommendation += " " + write_settlement(state, proof, recu)
+            # Le reçu est OneToOne avec sa PREMIÈRE exécution : on note aussi tx_hash ici, pour que
+            # TriggerUrgentAudit (gRPC) ou le dashboard le retrouvent même quand le reçu est réutilisé.
+            execution.parsed_intent_json = {**(execution.parsed_intent_json or {}), "tx_hash": recu.tx_hash,
+                                            "receipt_execution_id": recu.agent_execution_id}
+            execution.save(update_fields=["final_recommendation", "parsed_intent_json"])
     return execution.id

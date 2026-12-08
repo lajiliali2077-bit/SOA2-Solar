@@ -60,3 +60,18 @@
 - 3 tests sans base (InMemorySaver, même mécanisme) : chaque étape est sauvegardée, y compris la nouvelle tentative ; les exécutions ne se mélangent pas ; le checkpointing se coupe. 52 tests au total.
 - Test réel : « chnowa el wadh3iya fi Tozeur tawa ? » -> COMPLETED, checkpointer = postgres, 7 sauvegardes : __start__, parse_darja, plan, forecast, report_status, explain, fin.
 - En attente (Rôle 1) : ajouter langgraph-checkpoint-postgres à requirements.txt et reconstruire l'image Docker.
+
+## Journal de séance : 4 décembre 2026 (soir)
+- **Fait** : vrai optimiseur des pompes ; graphe LangGraph réel (routage conditionnel, auto-correction en 3 tours puis ESCALATED) ; appel des outils via le serveur MCP ; Groq (plan et explication) ; entrée en darija (DarjaDialectParserSkill, run_agent_from_text) ; reçu on-chain du Rôle 5 écrit en base ; checkpointing PostgreSQL ; suppression de tunisovereign_skills.py (starter Track 1, faux tx_hash). 52 tests unitaires.
+- **Résultat clé** : chaîne complète réelle, sans aucun stub : commande darija -> agent -> MCP -> optimiseur (98,3 % -> 40,5 %) -> preuve Groth16 -> règlement sur Anvil (bloc 38, is_verified_on_chain = True), confiance 0,9.
+- **Choix** : le LLM rédige mais ne décide pas (92 %, quota et escalade restent déterministes) ; chaque dépendance externe a un repli (MCP -> appel direct, Groq -> texte déterministe, checkpointing -> sans sauvegarde, erreur ZK -> ESCALATED avec le planning conservé).
+- **Problèmes rencontrés** : modèle Groq llama-3.3-70b-versatile indisponible sur notre compte (passage à openai/gpt-oss-20b) ; Groq écrit « 40,5 » et non « 40.5 » (garde-fou adapté) ; main réécrit pendant la séance, d'où une branche propre mouin-role4 (un seul commit, validée par le Rôle 1).
+- **Exception à la règle des fichiers** : une ligne ajoutée dans requirements.txt (langgraph-checkpoint-postgres), faute de pouvoir joindre le Rôle 1 ; il a été prévenu.
+- **Reste** : écrire NetMeteringSettlement et CarbonCredit (décision demandée aux Rôles 2 et 5 : option A = règlement de la veille, green_kwh = énergie exportée) ; fusion de mouin-role4 dans testmain par le Rôle 1 ; préparation de l'oral.
+
+## Semaine 3 : règlement net-metering et crédit carbone écrits par l'agent (8 décembre)
+- Décision d'équipe (Rôles 2, 4 et 5) : le Rôle 4 écrit les tables ; la période du règlement est celle de la preuve ZK (créneau de pompage planifié) ; montants par billing.settlement_amounts (Rôle 2) ; crédit carbone par proof["carbon_credit"] (Rôle 5).
+- Après le reçu on-chain, write_settlement() fait NetMeteringSettlement.update_or_create(nœud, période), relie le règlement au reçu (zk_receipt), puis CarbonCredit.get_or_create(settlement). Statut PENDING tant que les mesures de la période ne sont pas toutes arrivées (billing.period_is_complete), SETTLED ensuite ; les montants se recalculent sans doublon.
+- Pas de crédit carbone inventé : avec un stub du Rôle 5 (sans carbon_credit), aucun CarbonCredit n'est écrit. Une erreur pendant l'écriture du règlement (point de sauvegarde transaction.atomic) n'annule ni le planning ni le reçu : elle est notée dans la recommandation.
+- Testé sur une vraie base PostgreSQL avec les migrations du projet, avec billing.py de main et celui de la branche Mohamed : règlement PENDING relié au reçu, 10,30 kg de CO2 (22 kWh x 0,468), relance sans doublon, nœud inconnu signalé sans planter.
+- Période déjà réglée (même commitment, demande du Rôle 1) : le reçu reste lié à sa première exécution (OneToOne), mais la nouvelle exécution note son tx_hash dans la recommandation et dans parsed_intent_json["tx_hash"] (utile à TriggerUrgentAudit et au dashboard). Testé : 2 exécutions sur la même période -> 1 reçu, 1 règlement, 1 crédit carbone, tx_hash présent sur les 2.
