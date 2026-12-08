@@ -140,14 +140,17 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
         if execution_id is None:
             return pb2.AuditResponse(status="AGENT_NOT_CONNECTED", tx_hash="")
 
-        status = AgentLoopExecution.objects.get(pk=execution_id).status
+        execution = AgentLoopExecution.objects.get(pk=execution_id)
         tx_hash = (
             OnChainZKReceipt.objects.filter(agent_execution_id=execution_id)
             .values_list("tx_hash", flat=True)
             .first()
-            or ""
         )
-        return pb2.AuditResponse(status=status, tx_hash=tx_hash)
+        if not tx_hash:
+            # Période déjà réglée : le reçu existant reste rattaché (OneToOne) à la première
+            # exécution ; l'agent recopie alors son tx_hash dans parsed_intent_json.
+            tx_hash = (execution.parsed_intent_json or {}).get("tx_hash")
+        return pb2.AuditResponse(status=execution.status, tx_hash=str(tx_hash or ""))
 
 
 def serve(port: int = 50051):

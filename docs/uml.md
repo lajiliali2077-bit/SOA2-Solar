@@ -253,7 +253,7 @@ sequenceDiagram
     CH-->>DASH: 7 contrôles (dont preuve Groth16)
 ```
 
-**À la demande** : `TriggerUrgentAudit(node_code)` (gRPC) lance la même étape 11 sur la dernière anomalie CRITICAL du nœud ou de son feeder, et renvoie `status` et `tx_hash`.
+**À la demande** : `TriggerUrgentAudit(node_code)` (gRPC) lance la même étape 11 sur la dernière anomalie CRITICAL du nœud ou de son feeder, et renvoie `status` et `tx_hash`. Si la période était déjà réglée, le reçu existant reste rattaché à sa première exécution (OneToOne) : le serveur lit alors le `tx_hash` que l'agent a recopié dans `parsed_intent_json["tx_hash"]` (Semaine 4).
 
 ---
 

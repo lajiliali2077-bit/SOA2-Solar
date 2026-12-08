@@ -27,6 +27,9 @@ x-app: &app
     N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL_DOCKER:-http://n8n-boundary:5678/webhook/solarsouk-critical-alert}
     # Le dashboard Streamlit (Rôle 3) se connecte à l'API Django par son nom de service.
     API_BASE_URL: http://web:8000
+    # Mot de passe du compte de démo utilisé par le dashboard : par défaut celui des comptes du seed,
+    # pour qu'un .env sans DASHBOARD_PASSWORD n'arrête pas le dashboard pendant la démo.
+    DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-${SEED_USER_PASSWORD:-SolarSouk-dev-2026}}
 services:
   db:
     image: postgres:16-alpine

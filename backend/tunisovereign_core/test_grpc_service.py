@@ -170,6 +170,29 @@ class TriggerUrgentAuditTests(GrpcTestBase):
             reply = self.audit("TOZ-001")
         self.assertEqual((reply.status, reply.tx_hash), ("COMPLETED", ""))
 
+    def test_reused_receipt_tx_hash_is_read_from_parsed_intent(self):
+        """Période déjà réglée : le reçu appartient à la 1re exécution (OneToOne) ;
+        la 2e exécution porte son tx_hash dans parsed_intent_json."""
+        self.critical_overload()
+        first_run, _ = self.fake_agent(with_receipt=True)
+        with mock.patch.object(grpc_server, "launch_agent", side_effect=first_run):
+            first = self.audit("TOZ-001")
+        receipt = OnChainZKReceipt.objects.get()
+
+        def second_run(anomaly_id):
+            return AgentLoopExecution.objects.create(
+                thread_id="audit-2", trigger_source="gRPC_Anomaly", anomaly_id=anomaly_id,
+                status=AgentLoopExecution.Status.COMPLETED,
+                parsed_intent_json={"tx_hash": receipt.tx_hash,
+                                    "receipt_execution_id": receipt.agent_execution_id},
+            ).id
+
+        with mock.patch.object(grpc_server, "launch_agent", side_effect=second_run):
+            second = self.audit("TOZ-001")
+        self.assertEqual(OnChainZKReceipt.objects.count(), 1)
+        self.assertEqual(first.tx_hash, "0x" + "b" * 64)
+        self.assertEqual((second.status, second.tx_hash), ("COMPLETED", "0x" + "b" * 64))
+
     def test_agent_crash_does_not_bring_the_server_down(self):
         self.critical_overload()
         with mock.patch.object(grpc_server, "launch_agent", side_effect=RuntimeError("panne")), \
