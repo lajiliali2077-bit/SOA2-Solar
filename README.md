@@ -4,6 +4,8 @@
 
 **Rapport Week 2 : https://docs.google.com/document/d/18-YcGbNMvcsnZCtecL9I-uLF3qEXBgRv4iEamIIV43M/edit?usp=drive_link**
 
+> Chaque rapport décrit l’état du code sur la branche Git de sa semaine : Rapport Week 1 → `WEEK1-Build`, Rapport Week 2 → `WEEK2-Build`, Rapport Week 3 (ce document) → `WEEK3-Build`.
+
 > **Projet DS2 · SOA · Track 7 · 3 BI 1 · ISGT**
 > Plateforme de micro-réseau solaire pour fermes et PME en zones arides.
 
@@ -14,7 +16,7 @@
 | **Classe** | 3 BI 1 · ISGT |
 | **Période couverte** | Semaine 3 (sur 4), du 5 au 8 décembre 2026 |
 | **Équipe** | Ali Lajili (Rôle 1) · Mohamed Mahmoudi (Rôle 2) · Adem Ouerfelli (Rôle 3) · Mouin Ziadi (Rôle 4) · Mahdi Hamrouni (Rôle 5) |
-| **Branches Git** | Tout le travail des 5 rôles est réuni dans `Alibranch` (= `WEEK3-Build` + travail du Rôle 1 + `mouin-final`, fusionnée le 8 décembre), à fusionner dans la branche commune de test `testmain`, puis `main` après validation de l'équipe |
+| **Branches Git** | **Une branche par membre** : Rôle 1 `Alibranch` · Rôle 2 `Mohamed` · Rôle 3 `Adem` et `role3-graphql` · Rôle 4 `mouin-final` (avant : `mouin-agent`, `mouin-branch`) · Rôle 5 `hamrou`.<br>**Une branche commune de test** : `testmain`, puis `main` après validation de l’équipe.<br>**Une branche par semaine** (code décrit par le rapport de la semaine) : `WEEK1-Build` · `WEEK2-Build` · `WEEK3-Build` |
 | **Énoncé officiel** | DS2 2026–2027 « TuniSovereign-AI », Chaouki Bayoudhi (ISG Tunis) |
 | **Remise et soutenances** | Remise le mardi 8 décembre 2026 (23 h 59) ; soutenances individuelles du 9 au 11 décembre |
 
