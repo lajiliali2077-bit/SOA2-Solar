@@ -79,7 +79,8 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - [ ] **Vidéo** (`.mp4`, 5 à 10 minutes) : à enregistrer (écran + voix) en suivant le script ; la déposer dans `livrables/`.
 - [ ] **Remise** : lancer `.\livrables\make_archive.ps1 -Section "<section>" -Group "<numéro>"` une fois la vidéo ajoutée ; il donne l'archive et l'objet du message `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
 - [ ] **Installation de zéro sur une seconde machine** (avec l'équipe) : faite sur ma machine seulement.
-- [ ] **README** : passer le rapport en Semaine 4 (cocher le § 8, 277 tests, fusion faite) une fois la vidéo enregistrée.
+- [x] **README de la Semaine 4** : rédigé (parties du Rôle 1, démo de zéro, 277 tests, livrables) ; rapport de la Semaine 3 conservé dans `docs/README_WEEK3.md`.
+- [ ] **README** : intégrer les parties des Rôles 2 à 5 (repères ✍️), puis passer la vidéo et l'archive en ✅.
 - [ ] **Préparation de la défense orale** : relire ce journal, répéter les réponses de « Pour la défense ».
 
 ## Journal (le plus récent en haut)
