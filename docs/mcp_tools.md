@@ -4,7 +4,7 @@ Serveur : `mcp_server/solargrid_mcp.py`. SDK `mcp` 2.3.0 (classe `MCPServer`, qu
 
 ## Lancer et appeler
 
-- Le client lance le serveur lui-même en sous-processus. Exemple complet : `mcp_server/client_example.py`.
+- Le client lance le serveur lui-même en sous-processus. Exemple complet : `mcp_server/client_example.py` (liste les 6 outils et les 3 ressources, lit les ressources, enchaîne les outils sur les vraies fonctions jusqu'au règlement on-chain, puis montre une erreur claire).
 - Test manuel depuis la racine, `.venv` actif et base lancée (`docker compose up -d db`) : `python mcp_server\client_example.py`
 - Le serveur lit la base avec le `.env` de la racine (`DATABASE_URL`).
 - **Jamais de `print()` dans le serveur** : stdout est le canal du protocole. Les messages passent par `logging` (stderr).

@@ -409,16 +409,16 @@ python -m unittest contracts.test_zk_pipeline
 |---|---|---|---|
 | Skills `IrradianceAndLoadForecasterSkill`, `PumpPeakShavingOptimizerSkill`, `ZKGreenEnergyOriginProverSkill` et serveur `SolarGridMCP` | § 3 | ✅ | Les 3 skills sont réelles, appelées via MCP |
 | Périmètre : 4 gouvernorats, surcharge > 92 %, pompes 10 h–15 h | § 3 | ✅ | Repris tels quels |
-| REST (DRF) : cooperatives, telemetry, anomalies, zk-receipts, darja-intent ; inscription et connexion | 1.1 | ✅ | Tous livrés ; `darja-intent` vérifié avec l’agent réel |
+| REST (DRF) : cooperatives, telemetry, anomalies, zk-receipts, darja-intent ; inscription et connexion | 1.1 | ✅ | Tous livrés sous les noms de l’énoncé (`/telemetry/` ajouté en Semaine 4, `/readings/` gardé) ; `darja-intent` vérifié avec l’agent réel ; matrice 401/403/200 sur tous les points d’accès (`test_api_matrix.py`) |
 | GraphQL (Strawberry) imbriqué avec DataLoader | 1.2 | 🟡 | Imbriqué et filtré par rôle ; N+1 évité par préchargement, sans DataLoader |
 | gRPC (proto3) : flux client, signature HMAC | 1.3 | ✅ | 33 600 mesures signées ; paquets falsifiés rejetés |
 | Temps réel (WebSockets ou SSE) | § 1, 6.1 | ⬜ | Rôle 3, si le temps le permet |
 | Modèles Django fidèles aux UML de classes et de séquence | 2.1 | ✅ | 12 modèles ; `docs/uml.md` |
-| JWT avec rôle, gouvernorat et portefeuille ; permissions ; secrets dans `.env` | 2.2 | ✅ | |
+| JWT avec rôle, gouvernorat et portefeuille ; permissions ; secrets dans `.env` | 2.2 | ✅ | `wallet_address` ajouté au jeton en Semaine 4 (il manquait) ; portefeuille facultatif à l’inscription, format vérifié |
 | Simulateur : motifs diurnes, injection d’anomalies reproductible | 3.1 | ✅ | |
 | ML : IsolationForest intégré à Django, précision, rappel, F1 | 3.2 | ✅ | F1 = 0,83 ; tests automatisés |
 | Agent LangGraph cyclique (ReAct + Plan-and-Solve), checkpointing PostgreSQL, Groq ou Ollama | 4.1 | ✅ | Boucle d’auto-correction (3 tours), `PostgresSaver`, Groq |
-| Serveur MCP : au moins 2 ressources et 2 outils | 4.2 | ✅ | 2 ressources, 6 outils |
+| Serveur MCP : au moins 2 ressources et 2 outils | 4.2 | ✅ | 3 ressources et 6 outils (les ressources manquaient : ajoutées en Semaine 4), 11 tests ; démonstration `client_example.py` sur les vraies fonctions |
 | Au moins 3 classes Skill réutilisables, testées | 4.3 | ✅ | 4 skills (+ darja) |
 | Contrat Solidity déployé via Web3.py, `tx_hash` stocké dans Django | 5.1 | ✅ | Écrit par l’agent, vérifié de bout en bout |
 | Preuve de conformité au quota sans fuite de données | 5.2 | ✅ | Groth16 ; limites documentées |

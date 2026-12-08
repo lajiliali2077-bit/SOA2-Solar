@@ -62,6 +62,16 @@
 - **À faire valider par l'équipe** : la règle « une table, un seul écrivain » (`docs/models.md`, Rôle 1) a deux exceptions limitées : l'auditeur change le **statut** d'un `PumpSchedule` (approve/cancel) et `refresh_settlements` met à jour les **montants et le statut** d'un `NetMeteringSettlement`. Aucune des deux ne crée de ligne : la création reste au Rôle 4.
 - **Limites** : le résultat asynchrone est dans le cache mémoire du processus `web` : il serait perdu après un redémarrage, et il faudrait Redis (déjà dans `docker-compose.yml`) avec plusieurs processus. Un planning `APPLIED` n'envoie encore aucun ordre réel à la pompe (pas de matériel) : c'est une décision enregistrée.
 
+## Incrément 5 (audit final, 8 décembre 2026)
+
+Relecture de l'énoncé exigence par exigence ; trois écarts trouvés et corrigés :
+
+- **JWT (§ 2.2)** : le jeton portait le rôle et le gouvernorat, mais pas le **portefeuille**. Ajout de `wallet_address` (`null` si absent). À l'inscription, le portefeuille est facultatif et son format est vérifié (`0x` + 40 caractères hexadécimaux ; vide → `null`).
+- **Nom `telemetry` (§ 1.1)** : l'énoncé nomme `telemetry` ; l'API n'avait que `/readings/`. Ajout de `/api/v1/telemetry/` (même ressource, mêmes règles) ; `/readings/` reste pour le dashboard.
+- **Tests 200/403 sur tous les points d'accès (tâche Semaine 4 du README)** : `test_api_matrix.py`, 10 tests : 401 sans jeton partout, liste par rôle, objet de Sfax (403 pour Tozeur, 200 pour admin et agent), écritures refusées, `darja-intent` par rôle, contenu du jeton et inscription avec portefeuille.
+- **Démonstration du client MCP sur les vraies fonctions** : `client_example.py` liste 6 outils et 3 ressources, lit les ressources, puis enchaîne état du feeder → prévision (98.3 %) → optimisation (40.5 %) → preuve Groth16 → règlement on-chain (transaction vérifiée), et finit par une erreur claire (feeder 99999).
+- **Bilan** : suite Django **201 tests, tous verts** ; tests de l'agent (parseur, pont MCP, graphe) 40 verts.
+
 ## Pour la défense : questions probables
 
 - Pourquoi `darja-intent` est-il synchrone ? Pour la démo, la réponse contient directement le résultat et le `tx_hash`. En production, on renverrait 202 avec l'id de l'exécution, puis on lirait son état (le checkpointing PostgreSQL du Rôle 4 le permet).

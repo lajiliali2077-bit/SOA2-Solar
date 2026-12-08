@@ -23,19 +23,21 @@ Référence des points d'accès pour les autres rôles (dashboard, README, slide
 | Reçus on-chain | ceux des règlements de ses nœuds | son gouvernorat, et les exécutions de l'agent qu'il voit | tout |
 | Commande darija (agent) | ❌ 403 | son gouvernorat uniquement, qu'il doit citer | ✅ |
 
+Cette matrice est vérifiée automatiquement, point d'accès par point d'accès et rôle par rôle : `test_api_matrix.py`.
+
 Les mêmes règles sont des fonctions réutilisables par GraphQL : `nodes_visible_to`, `feeders_visible_to`, `cooperatives_visible_to`, `readings_visible_to`, `anomalies_visible_to`, `agent_runs_visible_to`, `pump_schedules_visible_to`, `settlements_visible_to`, `receipts_visible_to`.
 
 ## Points d'accès
 
 | Méthode et adresse | Filtres ou corps | Remarques |
 |---|---|---|
-| `POST /api/auth/register/` | `username`, `password`, `email`, `governorate` | Rôle toujours `COOP_MEMBER` |
-| `POST /api/auth/login/` | `username`, `password` | Renvoie `access` et `refresh` ; le jeton contient `role` et `governorate` |
+| `POST /api/auth/register/` | `username`, `password`, `email`, `governorate`, `wallet_address` (facultatif, `0x` + 40 caractères hexadécimaux) | Rôle toujours `COOP_MEMBER` |
+| `POST /api/auth/login/` | `username`, `password` | Renvoie `access` et `refresh` ; le jeton contient `role`, `governorate` et `wallet_address` (`null` si absent), comme l'exige l'énoncé (§ 2.2) |
 | `POST /api/auth/refresh/` | `refresh` | Nouveau `access` |
 | `GET /api/v1/nodes/`, `/<id>/` | | |
 | `GET /api/v1/nodes/<id>/bill/` | `start`, `end` (ISO, `end` exclu, ≤ 366 jours) | Facture en millimes par tranche (heure locale UTC+1) |
 | `GET /api/v1/cooperatives/`, `/<id>/` | | |
-| `GET /api/v1/readings/`, `/<id>/` | `node`, `metric_type`, `from`, `to`, `page_size` (≤ 500) | `is_injected_anomaly` jamais exposé |
+| `GET /api/v1/telemetry/`, `/<id>/` (nom de l'énoncé) et `/api/v1/readings/` (même ressource) | `node`, `metric_type`, `from`, `to`, `page_size` (≤ 500) | `is_injected_anomaly` jamais exposé |
 | `GET /api/v1/tariffs/`, `/<id>/` | | Lecture pour tout utilisateur connecté |
 | `GET`, `POST /api/v1/anomalies/`, `GET /<id>/` | | POST : admin et agent |
 | `POST /api/v1/darja-intent/` | `{"text": "..."}` ou `{"message": "..."}` (≤ 2000 caractères) ; `?async=true` pour la version asynchrone | Lance l'agent ; voir ci-dessous. Limite : 10 commandes par minute et par utilisateur (`DARJA_INTENT_RATE`) |
