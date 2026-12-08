@@ -11,7 +11,9 @@ Le serveur Django doit tourner sur le port 8000. Pour la vérification on-chain,
 Anvil doit tourner aussi (docker compose up -d anvil-blockchain).
 """
 import os
+import json
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -67,6 +69,7 @@ accounts = ACCOUNTS if default_user in ACCOUNTS else [default_user] + ACCOUNTS
 username = st.sidebar.selectbox("Compte connecté", accounts, index=accounts.index(default_user))
 if st.sidebar.button("Actualiser les données"):
     st.cache_data.clear()
+live_sse = st.sidebar.checkbox("Mode temps réel (SSE)", value=False)
 st.sidebar.caption(
     "Changer de compte montre l'effet du rôle : un membre de coopérative ne voit que ses "
     "nœuds, l'auditeur son gouvernorat, l'administrateur tout."
@@ -106,6 +109,24 @@ def graphql(query: str, token: str) -> dict:
         raise RuntimeError(payload["errors"])
     return payload["data"]
 
+
+
+def fetch_sse_snapshot(token: str) -> dict | None:
+    """Lit un événement snapshot sur le flux SSE /api/v1/stream/events/."""
+    try:
+        with requests.get(
+            f"{BASE_URL.rstrip('/')}/api/v1/stream/events/?once=1",
+            headers={"Authorization": f"Bearer {token}", "Accept": "text/event-stream"},
+            stream=True,
+            timeout=5,
+        ) as r:
+            r.raise_for_status()
+            for line in r.iter_lines(decode_unicode=True):
+                if line and line.startswith("data: "):
+                    return json.loads(line[6:])
+    except Exception:
+        return None
+    return None
 
 def feeder_peak(feeder_id: int, token: str):
     """Pic de charge (en % de la capacité) d'un feeder, ou None s'il n'y a pas de données."""
@@ -566,3 +587,25 @@ with tab_chain:
     panel_chain(token)
 with tab_console:
     panel_console(token)
+
+if live_sse:
+    snap = fetch_sse_snapshot(token)
+    if snap:
+        state_key = (
+            snap.get("anomalies_count"),
+            snap.get("latest_anomaly_id"),
+            snap.get("agent_runs_count"),
+            snap.get("latest_agent_run_id"),
+            snap.get("latest_agent_run_status"),
+        )
+        st.sidebar.caption(
+            f"SSE actif · Anomalies : {snap.get('anomalies_count')} · "
+            f"Exécutions : {snap.get('agent_runs_count')}"
+        )
+        prev_key = st.session_state.get("sse_last_state")
+        st.session_state["sse_last_state"] = state_key
+        if prev_key is not None and prev_key != state_key:
+            st.cache_data.clear()
+            st.rerun()
+    time.sleep(3)
+    st.rerun()
