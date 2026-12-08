@@ -20,21 +20,34 @@ Semaine 3 :
   GET  /api/v1/zk-receipts/   et /api/v1/zk-receipts/<id>/   reçus on-chain (preuve ZK + tx_hash)
   GET  /api/v1/settlements/   et /api/v1/settlements/<id>/   règlements net-metering (+ crédit carbone)
   GET  /api/v1/pump-schedules/ et /<id>/                     plannings de pompes proposés par l'agent
+
+Semaine 4 :
+  POST /api/v1/pump-schedules/<id>/approve/ et /cancel/       validation humaine d'un planning proposé
+  POST /api/v1/darja-intent/?async=true -> 202 ; GET /api/v1/darja-intent/<request_id>/ pour l'état
+  Limite de débit sur darja-intent (DARJA_INTENT_RATE, défaut 10/min) ; l'auditeur doit citer son gouvernorat
 Référence complète : docs/api_rest.md
 """
 import logging
+import os
 import sys
+import threading
+import uuid
 from datetime import timedelta
 from datetime import timezone as dt_timezone
 from pathlib import Path
 
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
+from django.db import connections, transaction
 from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import generics, mixins, permissions, routers, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -412,13 +425,44 @@ class PumpScheduleSerializer(serializers.ModelSerializer):
 
 class PumpScheduleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, RoleScopedViewSet):
     """
-    Plannings de pompes proposés par l'agent (lecture seule). Filtres : ?node=TOZ-001 &status=PROPOSED
+    Plannings de pompes proposés par l'agent. Filtres : ?node=TOZ-001 &status=PROPOSED
     &agent_execution=<id> &from=... &to=... (sur le début du créneau, to exclu). Heures en UTC.
     Le membre de coopérative voit les créneaux de SES pompes : c'est l'information utile à l'agriculteur.
+
+    Semaine 4 : validation humaine d'un planning proposé (l'agent propose, l'humain décide) :
+      POST /api/v1/pump-schedules/<id>/approve/  PROPOSED -> APPLIED
+      POST /api/v1/pump-schedules/<id>/cancel/   PROPOSED -> CANCELLED
+    Rôles : auditeur régional (son gouvernorat) et admin national. Pas le compte agent : il ne valide
+    pas ses propres propositions. 409 si le planning n'est plus PROPOSED ou si le créneau est terminé.
+    Seul le statut change : la ligne reste créée par l'agent (Rôle 4).
     """
 
     queryset = PumpSchedule.objects.select_related("node").order_by("-start", "node__node_code")
     serializer_class = PumpScheduleSerializer
+    write_roles = (Role.REGIONAL_AUDITOR, Role.NATIONAL_ADMIN)
+
+    def _decide(self, new_status):
+        schedule = self.get_object()  # 403 si le planning est hors du périmètre de la personne
+        with transaction.atomic():
+            schedule = PumpSchedule.objects.select_for_update().select_related("node").get(pk=schedule.pk)
+            if schedule.status != PumpSchedule.Status.PROPOSED:
+                return Response({"detail": f"Planning déjà {schedule.status} : seule une proposition se décide."},
+                                status=status.HTTP_409_CONFLICT)
+            if new_status == PumpSchedule.Status.APPLIED and schedule.end <= timezone.now():
+                return Response({"detail": "Créneau déjà terminé : il ne peut plus être appliqué."},
+                                status=status.HTTP_409_CONFLICT)
+            schedule.status = new_status
+            schedule.save(update_fields=["status"])
+        logger.info("Planning %s -> %s par %s", schedule.pk, new_status, self.request.user.username)
+        return Response(self.get_serializer(schedule).data)
+
+    @action(detail=True, methods=["post"], url_path="approve")
+    def approve(self, request, pk=None):
+        return self._decide(PumpSchedule.Status.APPLIED)
+
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk=None):
+        return self._decide(PumpSchedule.Status.CANCELLED)
 
     def visible_to(self, user):
         return pump_schedules_visible_to(user)
@@ -516,26 +560,63 @@ def execution_summary(execution):
     }
 
 
+DARJA_ROLES = (Role.REGIONAL_AUDITOR, Role.NATIONAL_ADMIN, Role.AGENT_SERVICE)
+DARJA_JOB_TTL_S = 3600  # durée de conservation du résultat d'une commande asynchrone
+
+
+def _job_key(request_id):
+    return f"darja-intent:{request_id}"
+
+
+def _start_thread(job):
+    """Lance le travail dans un thread ; le thread ferme sa propre connexion PostgreSQL à la fin."""
+
+    def runner():
+        try:
+            job()
+        finally:
+            connections.close_all()
+
+    threading.Thread(target=runner, daemon=True, name="darja-intent").start()
+
+
+class DarjaIntentThrottle(UserRateThrottle):
+    """
+    Limite de débit par utilisateur (Semaine 4) : chaque commande appelle le LLM Groq (quota gratuit partagé
+    par l'équipe) et peut produire une transaction on-chain. Défaut 10/min, réglable par DARJA_INTENT_RATE.
+    Au-delà : 429 avec l'en-tête Retry-After.
+    """
+
+    scope = "darja_intent"
+
+    def get_rate(self):
+        return os.getenv("DARJA_INTENT_RATE", "10/min")
+
+
 class DarjaIntentView(generics.GenericAPIView):
     """
     POST /api/v1/darja-intent/  {"text": "7arrek el pompe TOZ-002 fi Tozeur lil 9ayla"}
 
-    Lance l'agent (run_agent_from_text) et renvoie le résumé de l'exécution (201).
-    L'appel est synchrone : l'agent prévoit, optimise, prouve et règle on-chain (environ 1 minute).
+    Mode synchrone (défaut) : lance l'agent (run_agent_from_text) et renvoie le résumé de l'exécution (201),
+    environ 20 s à 1 min.
+    Mode asynchrone (Semaine 4) : POST /api/v1/darja-intent/?async=true -> 202 immédiat avec request_id et
+    status_url ; puis GET status_url jusqu'à ce que status ne soit plus RUNNING.
 
-    Rôles : REGIONAL_AUDITOR (seulement pour son gouvernorat), NATIONAL_ADMIN, AGENT_SERVICE.
+    Rôles : REGIONAL_AUDITOR (seulement pour son gouvernorat, qu'il doit citer), NATIONAL_ADMIN, AGENT_SERVICE.
     Un membre de coopérative ne lance pas l'agent : la commande déclenche une transaction on-chain.
-    Erreurs : 400 commande vide ou trop longue ; 401 non connecté ; 403 rôle ou gouvernorat interdit ;
-              503 agent indisponible (module absent ou erreur avant la création de l'exécution).
+    Erreurs : 400 commande vide, trop longue, ou auditeur sans gouvernorat cité ; 401 non connecté ;
+              403 rôle ou gouvernorat interdit ; 429 trop de commandes ; 503 agent indisponible.
     """
 
     permission_classes = [RoleBasedPermission]
-    read_roles = ()  # pas de GET : seule l'écriture (POST) est prévue
-    write_roles = (Role.REGIONAL_AUDITOR, Role.NATIONAL_ADMIN, Role.AGENT_SERVICE)
+    read_roles = ()  # pas de GET ici : l'état d'une commande asynchrone se lit sur /darja-intent/<request_id>/
+    write_roles = DARJA_ROLES
     serializer_class = DarjaIntentSerializer
+    throttle_classes = [DarjaIntentThrottle]
 
-    # injectable dans les tests (sinon import réel de agent.langgraph_agent)
+    # injectables dans les tests (sinon import réel de agent.langgraph_agent, et vrai thread)
     run_agent_from_text = None
+    start_background = None
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
@@ -545,7 +626,14 @@ class DarjaIntentView(generics.GenericAPIView):
         user = request.user
         if user.role == Role.REGIONAL_AUDITOR:
             cited = _governorate_in_text(text)
-            if cited and cited != user.governorate:
+            if cited is None:
+                # Sans gouvernorat cité, le LLM pourrait en compléter un autre que celui de l'auditeur :
+                # on exige qu'il soit écrit (Semaine 4).
+                return Response(
+                    {"text": f"Précisez le gouvernorat (ex. « fi {user.governorate.title()} ») ou un code de nœud."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if cited != user.governorate:
                 return Response(
                     {"detail": f"Un auditeur de {user.governorate} ne peut pas commander l'agent pour {cited}."},
                     status=status.HTTP_403_FORBIDDEN,
@@ -558,6 +646,9 @@ class DarjaIntentView(generics.GenericAPIView):
             return Response({"detail": "Agent indisponible (module agent.langgraph_agent introuvable)."},
                             status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
+        if request.query_params.get("async", "").lower() in ("1", "true"):
+            return self._post_async(run, text, user)
+
         try:
             execution_id = run(text)
         except ValueError as erreur:  # commande refusée par l'agent (ex. vide)
@@ -569,6 +660,50 @@ class DarjaIntentView(generics.GenericAPIView):
 
         execution = AgentLoopExecution.objects.get(pk=execution_id)
         return Response(execution_summary(execution), status=status.HTTP_201_CREATED)
+
+    def _post_async(self, run, text, user):
+        request_id = uuid.uuid4().hex
+        key = _job_key(request_id)
+        base = {"request_id": request_id, "user_id": user.pk, "transcript": text}
+        cache.set(key, {**base, "status": "RUNNING"}, DARJA_JOB_TTL_S)
+
+        def job():
+            try:
+                execution_id = run(text)
+                summary = execution_summary(AgentLoopExecution.objects.get(pk=execution_id))
+                cache.set(key, {**base, **summary}, DARJA_JOB_TTL_S)
+            except ValueError as erreur:
+                cache.set(key, {**base, "status": "REJECTED", "detail": str(erreur)}, DARJA_JOB_TTL_S)
+            except Exception as erreur:
+                logger.exception("Échec de run_agent_from_text (asynchrone)")
+                cache.set(key, {**base, "status": "ERROR", "detail": f"Agent indisponible : {type(erreur).__name__}"},
+                          DARJA_JOB_TTL_S)
+
+        (type(self).start_background or _start_thread)(job)
+        return Response(
+            {"request_id": request_id, "status": "RUNNING",
+             "status_url": reverse("darja-intent-status", kwargs={"request_id": request_id})},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class DarjaIntentStatusView(generics.GenericAPIView):
+    """
+    GET /api/v1/darja-intent/<request_id>/ : état d'une commande asynchrone.
+    {"status": "RUNNING"} tant que l'agent travaille, puis le résumé complet (comme le mode synchrone),
+    ou status REJECTED (commande refusée par l'agent) / ERROR (agent indisponible).
+    404 si la commande est inconnue, expirée (1 h) ou lancée par quelqu'un d'autre (sauf admin et agent).
+    """
+
+    permission_classes = [RoleBasedPermission]
+    read_roles = DARJA_ROLES
+    write_roles = ()
+
+    def get(self, request, request_id):
+        job = cache.get(_job_key(request_id))
+        if not job or (job["user_id"] != request.user.pk and request.user.role not in FULL_ACCESS_ROLES):
+            return Response({"detail": "Commande inconnue ou expirée."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({k: v for k, v in job.items() if k != "user_id"})
 
 
 router = routers.DefaultRouter()
