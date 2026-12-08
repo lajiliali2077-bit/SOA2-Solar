@@ -84,3 +84,19 @@
 - Rapport : parties du Rôle 4 remplies dans docs/READMEWEEK3.md (§ 3, § 4.4, § 8). Branche mouin-final poussée, à fusionner par le Rôle 1.
 - Fusion (Rôle 1, 8 décembre) : mouin-final fusionnée dans Alibranch (commit 15a138b), sans conflit. Vérifié sur la machine du Rôle 1 : 77 tests sans base et 164 tests Django verts ; exécution réelle 15 (« 7arrek el pompe TOZ-001 fi Tozeur lil 9ayla ») COMPLETED, 4 outils en mode mcp, checkpointer postgres ; règlement n° 8 TOZ-001 PENDING relié au reçu (bloc 2798), crédit carbone 30 kWh -> 14,04 kg ; verify_tx.py 7/7 ; le règlement sort par GET /api/v1/settlements/.
 - Point restant signalé : le serveur gRPC (TriggerUrgentAudit) cherche encore le tx_hash par OnChainZKReceipt.agent_execution et ne lit pas parsed_intent_json["tx_hash"] : pour une période déjà réglée, tx_hash reste vide (correctif côté Rôle 1).
+
+## Semaine 4 : cas enregistrés pour la vidéo (8 décembre, 22 h 36 UTC)
+> Rejoués par le Rôle 1 lors de la finalisation, par l'API REST réelle dans Docker (code final) ; sortie complète : `livrables/captures/role4_agent_cases.txt`.
+
+- **COMPLETED** : « 7arrek el pompe TOZ-001 fi Tozeur lil 9ayla » (auditeur de Tozeur) → 201 en 12 s ; `SHIFT_PUMPS` / TOZEUR / TOZ-001, confiance 0,9 ; 6 skills (DarjaDialectParserSkill, LLMPlanner, prévision, optimiseur, preuve ZK, LLMExplainer) ; 4 outils en `mode = mcp` ; pointe 98,3 % → 40,5 % ; TOZ-001 10 h–12 h et TOZ-002 12 h–14 h UTC `PROPOSED`. La période était déjà réglée : reçu réutilisé, son `tx_hash` (`0x42cc0a26…`) est dans `parsed_intent_json["tx_hash"]`, et l'API le renvoie maintenant (correctif du Rôle 1 dans `darja-intent`, comme pour `TriggerUrgentAudit`).
+- **ESCALATED** : « el pompe ma te5demch » (admin national) → 201 en 6 s ; confiance 0,2 ; gouvernorat non reconnu, transmis à un opérateur humain ; aucun outil appelé, aucun reçu ni règlement.
+
+## Pour la défense : questions probables
+- **Pourquoi un graphe cyclique ?** Si le planning n'est pas faisable (pointe > 92 %), le graphe revient à la prévision avec un horizon plus long (24, 36, 48 h) : c'est la boucle d'auto-correction. Après 3 échecs, ou si l'énergie déplacée dépasse le quota : `ESCALATED`.
+- **Le LLM peut-il prendre une mauvaise décision ?** Non : seuil de 92 %, quota, nouvelles tentatives et escalade sont déterministes. Le LLM rédige le plan et l'explication ; une explication qui perd les chiffres calculés est rejetée.
+- **Le LLM peut-il inventer un gouvernorat ?** Non : le parseur applique d'abord des règles déterministes ; Groq ne complète que par des valeurs de la liste autorisée.
+- **Pourquoi passer par MCP ?** L'énoncé l'exige (agent → MCP → skills) et le même serveur peut servir un autre agent. Le pont (`mcp_bridge.py`) ouvre une session stdio dans un thread dédié, car le graphe est synchrone et le client MCP asynchrone. Si MCP tombe, repli en appel direct, tracé (`mode = direct-secours`).
+- **À quoi sert le checkpointing PostgreSQL ?** L'état complet est sauvegardé après chaque nœud (clé `thread_id`) : on sait où une exécution s'est arrêtée et on peut la rejouer.
+- **Que se passe-t-il si Groq, Anvil ou snarkjs est indisponible ?** Groq : plan et texte déterministes, exécution normale. Preuve ou transaction en échec : `ESCALATED` avec la raison, le planning reste proposé à l'auditeur.
+- **Pourquoi l'agent écrit-il le règlement sans le calculer ?** Une table, un seul écrivain : l'agent écrit, mais les montants viennent de `billing.py` (Rôle 2) et le CO₂ de la preuve (Rôle 5). Statut `PENDING` tant que la période n'est pas complète.
+- **Que fait l'agent sur une période déjà réglée ?** Le commitment est identique (sel déterministe), le contrat refuse un second règlement : l'agent réutilise le reçu, recopie son `tx_hash` dans `parsed_intent_json`, sans doublon de règlement ni de crédit.

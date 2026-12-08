@@ -1,0 +1,93 @@
+# Capture réelle, 2026-12-08 22:33 UTC, API http://localhost:8000 (Docker, code de main)
+
+## 1. Authentification JWT (POST /api/auth/login/) : contenu du jeton
+- auditeur_tozeur: {"role": "REGIONAL_AUDITOR", "governorate": "TOZEUR", "wallet_address": null}
+- coop_tozeur: {"role": "COOP_MEMBER", "governorate": "TOZEUR", "wallet_address": null}
+- admin_national: {"role": "NATIONAL_ADMIN", "governorate": "TOZEUR", "wallet_address": null}
+- Sans jeton, GET /api/v1/cooperatives/ -> 401
+
+## 2. Lecture filtrée par rôle (nombre d'éléments renvoyés)
+| Point d'accès | auditeur_tozeur | coop_tozeur | admin_national |
+|---|---|---|---|
+| `GET /api/v1/cooperatives/` | 200 (1) | 200 (1) | 200 (4) |
+| `GET /api/v1/nodes/` | 200 (3) | 200 (3) | 200 (10) |
+| `GET /api/v1/telemetry/?page_size=1` | 200 (10080) | 200 (10080) | 200 (33600) |
+| `GET /api/v1/anomalies/` | 200 (130) | 200 (88) | 200 (244) |
+| `GET /api/v1/pump-schedules/` | 200 (4) | 200 (4) | 200 (4) |
+| `GET /api/v1/settlements/` | 200 (1) | 200 (1) | 200 (1) |
+| `GET /api/v1/zk-receipts/` | 200 (1) | 200 (1) | 200 (1) |
+| `GET /api/v1/tariffs/` | 200 (3) | 200 (3) | 200 (3) |
+
+## 3. Règlement et reçu on-chain vus par l'auditeur
+GET /api/v1/settlements/ -> 200
+{
+  "id": 1,
+  "node": 1,
+  "node_code": "TOZ-001",
+  "period_start": "2026-12-09T10:00:00Z",
+  "period_end": "2026-12-09T12:00:00Z",
+  "imported_kwh": 0.0,
+  "exported_kwh": 0.0,
+  "import_cost_millimes": 0,
+  "export_credit_millimes": 0,
+  "net_amount_millimes": 0,
+  "status": "PENDING",
+  "zk_receipt": 1,
+  "tx_hash": "0x42cc0a26c19a9e3c3f47019771a6b440c5599478d0d6f3a7dff24bc62fc5f65a",
+  "carbon_credit": {
+    "green_kwh": 30.0,
+    "co2_avoided_kg": 14.04,
+    "emission_factor_kg_per_kwh": 0.468,
+    "created_at": "2026-12-08T17:55:26.448273Z"
+  },
+  "created_at": "2026-12-08T17:55:26.440118Z"
+}
+GET /api/v1/zk-receipts/ -> 200
+{
+  "id": 1,
+  "agent_execution": 1,
+  "agent_status": "COMPLETED",
+  "settlement_id": 1,
+  "zk_commitment_hash": "0x0daa7129b114f436e212df2e7a58cc05f01bcbbcc13429c6b340085394652954",
+  "tx_hash": "0x42cc0a26c19a9e3c3f47019771a6b440c5599478d0d6f3a7dff24bc62fc5f65a",
+  "block_number": 36,
+  "network_name": "Foundry-Anvil-Local",
+  "is_verified_on_chain": true,
+  "created_at": "2026-12-08T17:55:26.420579Z"
+}
+
+## 4. Commande darija (POST /api/v1/darja-intent/) : contrôles avant l'agent
+- membre : pas le droit de commander l'agent : « chnowa el wadh3iya fi Tozeur tawa ? » -> 403 You do not have permission to perform this action.
+- auditeur de Tozeur, gouvernorat Sfax : « 7arrek el pompe fi Sfax » -> 403 Un auditeur de TOZEUR ne peut pas commander l'agent pour SFAX.
+- auditeur sans gouvernorat cité : « chnowa el wadh3iya tawa ? » -> 400 Précisez le gouvernorat (ex. « fi Tozeur ») ou un code de nœud.
+- commande vide : «  » -> 400 Commande vide : envoyer {"text": "..."}
+
+## 5. Version asynchrone : 202, puis lecture de l'état
+POST ?async=true -> 202 en 3.8 s : request_id=97cee617c8504917832c818567524ed5, status_url=/api/v1/darja-intent/97cee617c8504917832c818567524ed5/
+GET status_url -> 200 après 7 s
+{
+  "execution_id": 3,
+  "status": "COMPLETED",
+  "intent": "STATUS_QUERY",
+  "governorate": "TOZEUR",
+  "node_code": null,
+  "confidence_score": 0.9,
+  "skills_executed": [
+    "DarjaDialectParserSkill",
+    "LLMPlanner",
+    "IrradianceAndLoadForecasterSkill",
+    "LLMExplainer"
+  ],
+  "tx_hash": null,
+  "is_verified_on_chain": null,
+  "final_recommendation": "État du feeder 1 : pointe prévue 98.3 % sur 24 h (seuil 92.0 %), déficit prévu 3.94 kWh. Surcharge prévue : demandez « 7arrek el pompe lil 9ayla » pour décaler les pompes.\n\nExplication (groq/openai/gpt-oss-20b) : L’état du feeder 1 montre une pointe prévue de 98,3 % sur 24 h, ce qui dépasse le seuil de 92,0 %. Le déficit prévu est de 3,94 kWh. Pour éviter la surcharge, il faut demander « 7arrek el…",
+  "mcp_tools_invoked": [
+    "forecast_peak_load:mcp"
+  ],
+  "pump_schedules": []
+}
+
+## 6. Validation humaine d'un planning (approve / cancel)
+- coop_tozeur approve planning 2 -> 403 (le membre ne valide pas)
+- auditeur_tozeur approve planning 2 -> 200 APPLIED 
+- auditeur_tozeur cancel du même planning -> 409 (déjà décidé : 409 attendu)

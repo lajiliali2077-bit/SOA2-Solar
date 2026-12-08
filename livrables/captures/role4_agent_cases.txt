@@ -1,0 +1,53 @@
+# Capture réelle, 2026-12-08 22:37 UTC, API http://localhost:8000 (Docker, code de main)
+
+## Cas 1 : COMPLETED (commande darija de l'auditeur de Tozeur)
+« 7arrek el pompe TOZ-001 fi Tozeur lil 9ayla » -> HTTP 201 en 12 s
+{
+  "execution_id": 6,
+  "status": "COMPLETED",
+  "intent": "SHIFT_PUMPS",
+  "governorate": "TOZEUR",
+  "node_code": "TOZ-001",
+  "confidence_score": 0.9,
+  "skills_executed": [
+    "DarjaDialectParserSkill",
+    "LLMPlanner",
+    "IrradianceAndLoadForecasterSkill",
+    "PumpPeakShavingOptimizerSkill",
+    "ZKGreenEnergyOriginProverSkill",
+    "LLMExplainer"
+  ],
+  "tx_hash": "0x42cc0a26c19a9e3c3f47019771a6b440c5599478d0d6f3a7dff24bc62fc5f65a",
+  "is_verified_on_chain": true,
+  "final_recommendation": "Décaler 2 pompe(s) dans la fenêtre solaire : pointe prévue 98.3 % -> 40.5 % (seuil 92.0 %). TOZ-001 10:00-12:00 UTC (15.0 kW); TOZ-002 12:00-14:00 UTC (11.0 kW). Origine verte prouvée pour TOZ-001, transaction 0x42cc0a26c1… sur Foundry-Anvil-Local.\n\nExplication (groq/openai/gpt-oss-20b) : Nous avons déplacé deux pompes dans la fenêtre solaire, passant la pointe prévue de 98,3 % à 40,5 % (seuil 92,…",
+  "mcp_tools_invoked": [
+    "forecast_peak_load:mcp",
+    "optimize_pump_schedule:mcp",
+    "prove_green_origin:mcp",
+    "settle_on_chain:mcp"
+  ],
+  "pump_schedules": [
+    "TOZ-001 2026-12-09T10:00:00Z -> 2026-12-09T12:00:00Z PROPOSED",
+    "TOZ-002 2026-12-09T12:00:00Z -> 2026-12-09T14:00:00Z PROPOSED"
+  ]
+}
+
+## Cas 2 : ESCALATED (commande sans gouvernorat reconnu, admin national)
+« el pompe ma te5demch » -> HTTP 201 en 6 s
+{
+  "execution_id": 7,
+  "status": "ESCALATED",
+  "intent": "OVERLOAD_ALERT",
+  "governorate": null,
+  "node_code": null,
+  "confidence_score": 0.2,
+  "skills_executed": [
+    "DarjaDialectParserSkill",
+    "LLMExplainer"
+  ],
+  "tx_hash": null,
+  "is_verified_on_chain": null,
+  "final_recommendation": "Commande darija non comprise : le gouvernorat (Tozeur, Kébili, Tataouine, Sfax) n'a pas été reconnu. Transmise à un opérateur humain.\n\nExplication (groq/openai/gpt-oss-20b) : La commande en darija n’a pas été comprise. Le gouvernorat (Tozeur, Kébili, Tataouine, Sfax) n’a pas été reconnu. La demande a été transmise à un opérateur humain.",
+  "mcp_tools_invoked": [],
+  "pump_schedules": []
+}

@@ -32,3 +32,20 @@
 - Tests : 27 tests passent (`test_graphql.py`, `test_graphql_week3.py`, `test_graphql_nplus1.py`).
 - Dashboard `dashboard/streamlit_command_center.py` à 6 onglets : Carte et feeders, Charge d'un feeder, Anomalies, Agent, Transactions on-chain et Console de l'agent (en attente de l'endpoint `darja-intent` du Rôle 2 via `DARJA_INTENT_URL`).
 - Vérification on-chain : `verify_settlement_tx` relit directement Anvil ; si `checks` est vide (Anvil injoignable, contrat absent ou `tx_hash` introuvable après redémarrage), le dashboard affiche « Non vérifiable ».
+
+## Semaine 4 : temps réel, console asynchrone, GraphQL sur permissions.py (8 décembre)
+> Section rédigée par le Rôle 1 à partir des commits du Rôle 3 (`f15d06f`, `3262b19`, `9c756f8`, `3a07bf2`, `1b62265`, `11eb6fa`, `7c9b5a5`) et du code ; à relire par Adem.
+
+- **GraphQL branché sur `permissions.py`** : `schema_graphql.py` appelle les fonctions uniques du Rôle 2 (`agent_runs_visible_to`, `receipts_visible_to`, plannings). L'auditeur voit maintenant les exécutions lancées en darija (sans anomalie) de son gouvernorat, et celles dont l'anomalie a été effacée par `detect_anomalies --clear`. `test_graphql_permissions.py` : 7 tests.
+- **Temps réel (SSE)** : `GET /api/v1/stream/events/` (`sse_realtime.py`), authentifié par JWT ou session, filtré par rôle. Premier événement `snapshot` (nombre d'anomalies et d'exécutions visibles, dernière anomalie, dernière exécution et son statut), puis un événement `update` à chaque changement, contrôle toutes les 2 s, flux borné à ~30 s pour ne pas bloquer un worker synchrone ; `?once=1` renvoie un seul instantané. Sans authentification : 401. `test_sse_realtime.py` : 3 tests.
+- **Dashboard** : case « Mode temps réel (SSE) » dans la barre latérale (instantané toutes les 3 s) ; console darija en mode asynchrone (`?async=true` → 202, puis suivi de l'adresse d'état jusqu'à 120 s avec barre de progression) ; refus 403 et erreurs 400 affichés clairement.
+- **Pourquoi SSE et pas WebSockets** : les données ne vont que du serveur vers le client ; SSE reste du HTTP, avec la même authentification et les mêmes règles d'accès que l'API ; pas de Django Channels ni de serveur ASGI à ajouter.
+- **Reste** : alerte Telegram de bout en bout. Le workflow est importé dans le n8n du Rôle 1, mais n8n refuse de l'activer : l'identifiant « Telegram account » n'existe pas sur cette machine. À faire sur la machine de la démo : recréer l'identifiant (jeton du bot, chat id), activer le workflow, lancer `docker compose run --rm simulate`, capturer l'alerte reçue.
+
+## Pour la défense : questions probables
+- **Pourquoi pas de DataLoader ?** Le DataLoader de Strawberry est asynchrone, notre vue `GraphQLView` est synchrone. Le N+1 est évité par `Prefetch(..., to_attr=...)` et `select_related`, et un test compte les requêtes SQL (`test_graphql_nplus1.py`).
+- **Pourquoi SSE plutôt que WebSockets ?** Flux à sens unique, HTTP simple, même JWT et même filtrage par rôle que REST ; suffisant pour des compteurs et des statuts.
+- **REST et GraphQL peuvent-ils donner des réponses différentes ?** Non : les deux (et le flux SSE) appellent les mêmes fonctions `xxx_visible_to` de `permissions.py`.
+- **Pourquoi `/graphql/` est-il exempté de CSRF ?** Le dashboard s'authentifie par jeton JWT (pas de cookie) ; le schéma ne contient que des lectures.
+- **Comment le dashboard sait-il qu'un reçu est vrai ?** Il appelle `verify_settlement_tx` (Rôle 5), qui relit la chaîne et revérifie la preuve Groth16 ; « Non vérifiable » si la chaîne a été réinitialisée.
+- **Pourquoi une alerte par incident ?** Pour ne pas envoyer 62 messages pour le même incident ; le filtre `If` du workflow ne laisse passer que `severity == "CRITICAL"`.

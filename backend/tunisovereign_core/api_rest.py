@@ -545,6 +545,10 @@ def execution_summary(execution):
     """Résumé d'une exécution de l'agent, renvoyé au client (console du dashboard)."""
     intent = execution.parsed_intent_json or {}
     receipt = OnChainZKReceipt.objects.filter(agent_execution=execution).first()
+    if receipt is None and intent.get("tx_hash"):
+        # Période déjà réglée : l'agent réutilise le reçu de la première exécution (OneToOne)
+        # et recopie son tx_hash dans parsed_intent_json (même règle que TriggerUrgentAudit).
+        receipt = OnChainZKReceipt.objects.filter(tx_hash__iexact=intent["tx_hash"]).first()
     return {
         "execution_id": execution.id,
         "thread_id": execution.thread_id,

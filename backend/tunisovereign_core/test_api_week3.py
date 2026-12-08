@@ -100,6 +100,27 @@ class DarjaIntentTests(BaseCase):
         self.assertTrue(r.data["is_verified_on_chain"])
         self.assertEqual(r.data["pump_schedules"][0]["node_code"], "TOZ-001")
 
+    def test_recu_reutilise_sur_periode_deja_reglee(self):
+        """Période déjà réglée : le reçu reste lié à la 1re exécution (OneToOne) ; la nouvelle
+        exécution porte son tx_hash dans parsed_intent_json, et l'API le renvoie (Semaine 4)."""
+        premiere = AgentLoopExecution.objects.create(thread_id="t1", status="COMPLETED")
+        OnChainZKReceipt.objects.create(agent_execution=premiere, zk_commitment_hash="0x" + "c" * 64,
+                                        tx_hash="0x" + "d" * 64, block_number=36, is_verified_on_chain=True)
+
+        def run(text, trigger_source="Darja_Voice"):
+            execution_id = faux_agent()(text)
+            AgentLoopExecution.objects.filter(pk=execution_id).update(parsed_intent_json={
+                "intent": "SHIFT_PUMPS", "governorate": "TOZEUR", "node_code": "TOZ-001",
+                "tx_hash": "0x" + "d" * 64,
+            })
+            return execution_id
+
+        r = self.poster(self.admin, {"text": "7arrek el pompe TOZ-001 fi Tozeur"}, run)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(OnChainZKReceipt.objects.count(), 1)
+        self.assertEqual(r.data["tx_hash"], "0x" + "d" * 64)
+        self.assertTrue(r.data["is_verified_on_chain"])
+
     def test_commande_vide_ou_trop_longue(self):
         for corps in ({}, {"text": ""}, {"text": "   "}, {"message": ""}):
             self.assertEqual(self.poster(self.admin, corps).status_code, 400, corps)

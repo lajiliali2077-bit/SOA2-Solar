@@ -42,10 +42,11 @@ Journal de travail pour les slides et la défense orale individuelle.
 - [x] 7c. Tests automatisés : `detect_anomalies`, `agent_trigger.py`, serveur gRPC, seed (Semaine 3)
 - [x] 7d. Alerte n8n (webhook du Rôle 3) depuis `agent_trigger.py` (Semaine 3)
 - [x] 7e. Docker : Node + snarkjs dans l'image, Anvil persistant (`--state`) (Semaine 3)
-- [ ] 8. Démarrage en une commande `docker compose up` (critère 6.2 de l'énoncé) : services déjà tous démarrés par `up` ; les données de démo restent chargées par `docker compose run --rm simulate` (choix assumé : ~1 min d'agent réel, pas à chaque démarrage)
+- [x] 8. Démarrage en une commande `docker compose up` (critère 6.2 de l'énoncé) : tous les services démarrés par `up` ; les données de démo restent chargées par `docker compose run --rm simulate` (choix assumé et documenté : ~1 min d'agent réel, pas à chaque démarrage)
 - [x] 9. `TriggerUrgentAudit` renvoie le `tx_hash` d'un reçu réutilisé, avec un test (Semaine 4)
 - [x] 10. Démonstration de zéro dans Docker (`down -v`, `up -d --build`, `run --rm simulate`), reçus et règlements vérifiés (Semaine 4)
 - [x] 11. Script de l'archive de remise (`livrables/make_archive.ps1`), essayé à blanc (Semaine 4)
+- [x] 12. Finalisation : conteneurs reconstruits sur le code final, `tx_hash` réutilisé aussi dans `darja-intent` (REST), 328 tests relancés, captures API et agent, README final (Semaine 4)
 
 ## Prochaines étapes
 
@@ -78,12 +79,24 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - [x] **Script de la vidéo** (`livrables/script_video.md`) : déroulé minuté par rôle, commandes prêtes à copier.
 - [ ] **Vidéo** (`.mp4`, 5 à 10 minutes) : à enregistrer (écran + voix) en suivant le script ; la déposer dans `livrables/`.
 - [ ] **Remise** : lancer `.\livrables\make_archive.ps1 -Section "<section>" -Group "<numéro>"` une fois la vidéo ajoutée ; il donne l'archive et l'objet du message `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
-- [ ] **Installation de zéro sur une seconde machine** (avec l'équipe) : faite sur ma machine seulement.
-- [x] **README de la Semaine 4** : rédigé (parties du Rôle 1, démo de zéro, 277 tests, livrables) ; rapport de la Semaine 3 conservé dans `docs/README_WEEK3.md`.
-- [ ] **README** : intégrer les parties des Rôles 2 à 5 (repères ✍️), puis passer la vidéo et l'archive en ✅.
+- [x] **Installation de zéro sur une seconde machine** : refaite par le Rôle 5 sur sa machine (8 décembre), chaîne complète et 7/7.
+- [x] **README de la Semaine 4** : rédigé ; rapport de la Semaine 3 conservé dans `docs/README_WEEK3.md`.
+- [x] **README final** : description détaillée du projet (reprise du rapport de la Semaine 1), parties des Rôles 2 à 5 intégrées, 328 tests.
+- [ ] **Slides** : `.pptx` mis à jour (slides 17 et 18) ; PDF à réexporter depuis PowerPoint (pas de PowerPoint ni de LibreOffice sur ma machine).
+- [ ] **README** : passer la vidéo et l'archive en ✅ après la remise.
 - [ ] **Préparation de la défense orale** : relire ce journal, répéter les réponses de « Pour la défense ».
 
 ## Journal (le plus récent en haut)
+
+### Semaine 4 — Finalisation (2026-12-08, soir, branche Alibranch, non commité)
+- **Conteneurs en retard sur le code** : `web`, `grpc` et `dashboard` tournaient sur une image antérieure aux fusions des Rôles 3 et 5 (pas de `sse_realtime.py`, ancienne API). Reconstruits avec `docker compose up -d --build --no-deps web grpc dashboard`, sans toucher à `db` ni à Anvil.
+- **Défaut trouvé en capturant l'API** : sur une période déjà réglée, `darja-intent` répondait `tx_hash: null` alors que la recommandation de l'agent citait `0x42cc0a26…`. Même cause que `TriggerUrgentAudit` (reçu OneToOne lié à la 1re exécution). Correctif dans `execution_summary` (`api_rest.py`) : lecture de `parsed_intent_json["tx_hash"]` ; test `test_recu_reutilise_sur_periode_deja_reglee`. Vérifié avec l'agent réel : `tx_hash` renvoyé, `is_verified_on_chain = true`.
+- **Dernier commit du Rôle 2** (`5de73ef`) : le code était déjà fusionné ; repris `client_example.py`, l'incrément 5 de `notes_role2.md` et une ligne de `mcp_tools.md`.
+- **Captures** : `livrables/captures/role2_api_demo.txt` (JWT, filtrage par rôle, règlement et reçu, refus darija 403/400, asynchrone 202 → `COMPLETED`, `approve` 403/200/409) ; `role4_agent_cases.txt` (`COMPLETED` 4 outils en `mode = mcp`, `ESCALATED` confiance 0,2).
+- **Tests relancés** : Django **213** ; sans base **77** ; pipeline ZK **19** ; Foundry **19**. **Total : 328, 0 échec.**
+- **n8n** : workflow importé dans le n8n local ; n8n refuse l'activation sans l'identifiant « Telegram account ».
+- **Rapport** : § 1 du README complété par la description du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; `docs/README_WEEK3.md` restauré.
+- Non fait : vidéo ; export PDF des slides ; archive (numéro de groupe à confirmer) ; alerte Telegram de bout en bout.
 
 ### Semaine 4 — `tx_hash` réutilisé, démo de zéro, slides, remise (2026-12-08, branche main)
 - **`TriggerUrgentAudit`** (`grpc_service/server.py`) : si aucun reçu n'est rattaché à l'exécution, le serveur lit le `tx_hash` que l'agent (Rôle 4) recopie dans `parsed_intent_json["tx_hash"]` quand il réutilise le reçu d'une période déjà réglée. Nouveau test `test_reused_receipt_tx_hash_is_read_from_parsed_intent` (deux exécutions, un seul reçu, même `tx_hash` renvoyé deux fois). `docs/uml.md` § 2 précisé.
@@ -268,7 +281,9 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - Types d'anomalie de nœud : règles écrites d'après le simulateur ; à revoir si le simulateur change.
 - ~~`TriggerUrgentAudit` sur une période déjà réglée : `tx_hash` vide~~ : résolu (Semaine 4), le serveur lit `parsed_intent_json["tx_hash"]` ; testé et vérifié en réel.
 - `.env` partagé de l'équipe : ajouter `DASHBOARD_USER` et `DASHBOARD_PASSWORD` (voir `.env.example`) pour le dashboard lancé hors Docker ; dans Docker, une valeur par défaut existe désormais.
-- Visibilité GraphQL (Rôle 3) : les exécutions lancées en darija n'ont pas d'anomalie, donc l'auditeur régional ne les voit pas (`visible_agent_runs` filtre par anomalie). Correction proposée à Adem : filtrer aussi par `parsed_intent_json__governorate`.
+- ~~Visibilité GraphQL (Rôle 3) : exécutions darija invisibles pour l'auditeur~~ : résolu par le Rôle 3 (Semaine 4), GraphQL utilise `agent_runs_visible_to` de `permissions.py`, avec tests.
+- ~~`darja-intent` renvoie `tx_hash: null` sur une période déjà réglée~~ : résolu (Semaine 4, finalisation), même lecture de `parsed_intent_json["tx_hash"]` que `TriggerUrgentAudit` ; correctif dans un fichier du Rôle 2 (`api_rest.py`), à signaler à Mohamed.
+- Alerte Telegram : workflow importé dans mon n8n, activation refusée (identifiant « Telegram account » absent) : Adem doit recréer l'identifiant sur la machine de la démo.
 - ~~Incohérence REST / GraphQL pour `COOP_MEMBER` et les anomalies (Rôles 2 et 3)~~ : résolue par le Rôle 2 (Semaine 3), ses nœuds uniquement des deux côtés.
 
 ## À faire une fois, après récupération de la branche du Rôle 5
