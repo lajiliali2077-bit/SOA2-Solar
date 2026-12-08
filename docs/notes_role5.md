@@ -88,6 +88,8 @@ Documentation technique complète : `contracts/ZK_DESIGN.md`.
 
 ## Modifications attendues des autres rôles
 
+> **État au 8 décembre** : faites. Node dans le `Dockerfile`, `.dockerignore` corrigé, contrats et `.env.example` à jour, facteur 0,468 validé (Rôle 1) ; `tunisovereign_skills.py` supprimé (Rôle 4) ; erreurs du Rôle 5 transmises en clair par MCP et `docs/mcp_tools.md` à jour (Rôle 2) ; vérification on-chain dans le dashboard avec « Non vérifiable » (Rôle 3) ; reçu, règlement et crédit carbone écrits par l'agent (Rôle 4). Origine de `green_kwh` et `quota_kwh` fixée : énergie de pompage déplacée vers le solaire, et `daily_quota_limit` de la coopérative. Le détail ci-dessous est conservé comme historique.
+
 ### Toute l'équipe
 - **Valider le facteur d'émission** : 0,468 kg CO2/kWh (IEA) ou 0,483 (Electricity Maps 2025), proposés par le Rôle 1. Ensuite, chacun ajoute `GRID_EMISSION_FACTOR_KG_CO2_PER_KWH=<valeur>` dans son `.env`. Sans cette variable, `prove_green_origin` refuse de calculer et l'outil MCP renvoie une erreur.
 - Une fois, après avoir récupéré la branche : `.\contracts\zk\zk.ps1 npm ci`, qui installe snarkjs dans `contracts/zk/node_modules`. Docker Desktop doit être lancé pour produire une preuve sans Node local.
@@ -129,13 +131,31 @@ Documentation technique complète : `contracts/ZK_DESIGN.md`.
 - Facultatif : ajouter `public_inputs["beneficiary"] = node.owner.wallet_address` avant `settle_on_chain`, pour que les tokens aillent au propriétaire du nœud plutôt qu'au compte de l'agent.
 - Fixer avec le Rôle 2 d'où viennent `green_kwh` (énergie exportée ? produite ?) et `quota_kwh` (`daily_quota_limit` de la coopérative ramené à la période ?).
 
-## Prochaines étapes (Rôle 5)
-- **Cérémonie à plusieurs participants** : refaire la phase 2 avec une contribution de chaque membre de l'équipe (`snarkjs zkey contribute`), et prendre pour la phase 1 un fichier *powers of tau* public (Hermez). Un seul participant honnête suffit pour que personne ne puisse forger de preuve.
-- **Limiter la fuite par le montant des tokens** : émission par tranches (ex. 10 kg, nouvelle sortie du circuit `floor(co2 / 10 000)`), ou agrégée par coopérative et par mois. Décision à prendre avec l'équipe.
-- **Séparer les clés** : secret du sel (`ZK_PROVER_PRIVATE_KEY`) distinct de l'operator. Utiliser une clé générée, et non le compte n°0 public d'Anvil, si la démo passe sur un réseau de test (Polygon Amoy ou Arbitrum Sepolia).
-- **Persistance d'Anvil** pour la démo (`--state`), pour que les reçus restent vérifiables après un redémarrage. Cela demande une modification de `docker-compose.yml`, à proposer au Rôle 1.
-- **Test d'intégration avec l'agent** : une anomalie, puis `run_agent`, `prove_green_origin`, `settle_on_chain`, l'écriture en base et la vérification dans le dashboard. À faire aussi dans Docker, une fois le `Dockerfile` modifié.
-- **Rédiger la section Rôle 5 du README** à partir de ces notes et de `contracts/ZK_DESIGN.md`, §4.
+## Semaine 3 : blockchain intégrée à l'agent
+
+### Fait
+- **Intégration avec l'agent** : la preuve Groth16 et le règlement on-chain sont appelés par l'agent via MCP. Le reçu est écrit avec `get_or_create` sur `tx_hash` (pas de doublon) ; `private_opening` n'est jamais stocké. Si la preuve ou la transaction échoue (Anvil arrêté, snarkjs absent, facteur manquant), l'exécution passe en `ESCALATED` avec la raison, et le planning reste proposé à l'auditeur.
+- **Chaîne complète vérifiée** : `verify_tx.py` donne 7 contrôles sur 7 (dont `groth16_proof_valid` et `commitment_matches_db`) sur les transactions de l'agent : 7 décembre (Rôle 1, 14 040 g de TSCO2 ; Rôle 2 par HTTP, 10 296 g) et 8 décembre après la fusion de `mouin-final` (bloc 2798, règlement TOZ-001 et crédit carbone de 14,04 kg écrits en base).
+- **Dans Docker** : l'image contient Node, la preuve est générée dans le conteneur (Rôle 1).
+- **Persistance d'Anvil** (`--state` dans un volume) ajoutée par le Rôle 1 dans `docker-compose.yml` : les reçus restent vérifiables après un redémarrage.
+- **Dashboard** : l'onglet « Transactions on-chain » (Rôle 3) utilise `verify_settlement_tx` et affiche « Non vérifiable » si la chaîne a été réinitialisée.
+- **Tests** : 19 tests Foundry et 16 tests Python, tous verts (relancés le 8 décembre).
+
+### Choix d'équipe : cérémonie locale, sans plusieurs participants
+- La mise en place de Groth16 (*trusted setup*) reste faite en local, par une seule personne, et toute l'exécution (preuve, Anvil, vérification) reste locale et simple. Pas de cérémonie à plusieurs participants.
+- Ce qu'est une cérémonie à plusieurs participants : chaque membre ajoute son propre secret aléatoire à la phase 2 (`snarkjs zkey contribute`), puis l'efface. Pour forger une preuve, il faudrait que tous trichent ensemble : un seul participant honnête suffit.
+- Pourquoi on s'en passe : la démo tourne sur Anvil, une blockchain de test locale, et les tokens TSCO2 n'ont aucune valeur réelle. La limite reste assumée et documentée (`"trusted_setup": "local-single-party"`, `contracts/ZK_DESIGN.md`, §4).
+- **Réponse de soutenance** : « La preuve est vraiment zero-knowledge, mais ses clés ont été générées par une seule personne. En production, on ferait une cérémonie à plusieurs participants pour qu'aucun membre seul ne puisse forger de preuve. Pour une démo locale sur Anvil, ce n'était pas nécessaire, et c'est documenté comme limite. »
+
+### Non retenu pour ce projet
+- **Émission par tranches** (ex. 10 kg, ou agrégée par coopérative et par mois) pour limiter ce que révèle le montant de tokens : la limite 1 reste documentée.
+- **Séparation des clés** (secret du sel `ZK_PROVER_PRIVATE_KEY` distinct de l'operator) : inutile tant que tout reste sur Anvil avec ses comptes de test. À faire si la démo passait sur un réseau de test public (Polygon Amoy ou Arbitrum Sepolia).
+
+## Semaine 4 (prévu)
+- [ ] Démonstration du règlement on-chain pour la vidéo : preuve, transaction, tokens, vérification dans le dashboard.
+- [ ] Partie blockchain et ZK des slides, avec le tableau « ce qui est zero-knowledge et ce qui ne l'est pas ».
+- [ ] Préparer la réponse de défense sur la cérémonie locale (pourquoi elle suffit pour la démonstration, et sa limite).
+- [ ] Captures d'écran de sa partie ; relecture de ce journal.
 
 ## À faire une fois, après récupération de la branche du Rôle 5
 - Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.

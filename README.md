@@ -86,7 +86,7 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | **2 — Mohamed** | Routes REST restaurées après fusion ; `POST /api/v1/darja-intent/` (agent réel, contrôle du gouvernorat de l’auditeur) ; `GET /api/v1/zk-receipts/`, `/settlements/` et `/pump-schedules/` ; `settlement_amounts` pour le Rôle 4 ; `docs/api_rest.md` ; visibilité alignée sur GraphQL (`agent_runs_visible_to`, `receipts_visible_to`, `settlements_visible_to`) ; erreurs du Rôle 5 transmises en clair par MCP ; `docs/mcp_tools.md` à jour ; 27 tests | Captures de l’API ; segment de la vidéo ; *(secondaire)* validation d’un planning par l’auditeur, recalcul des règlements `PENDING`, tests du serveur MCP |
 | **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; temps réel (SSE ou WebSockets) ; captures |
 | **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; **`NetMeteringSettlement` et `CarbonCredit` écrits par l’agent** (`write_settlement`) ; cas `ESCALATED` démontré ; 58 tests | Enregistrer les cas `COMPLETED` et `ESCALATED` pour la vidéo ; captures ; préparation de la défense |
-| **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; cérémonie à plusieurs participants si le temps le permet |
+| **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; partie blockchain et ZK des slides |
 
 ---
 
@@ -244,7 +244,9 @@ La preuve Groth16 et le règlement on-chain de la Semaine 2 sont maintenant appe
 
 La vérification indépendante d’un `tx_hash` (`contracts/verify_tx.py`, Semaine 2) est utilisée par le dashboard (§ 4.3) et a validé les transactions de la chaîne complète : **7 contrôles sur 7** (§ 4.1 et 4.2). La persistance d’Anvil (`--state`), proposée par le Rôle 5, a été ajoutée par le Rôle 1 dans `docker-compose.yml`.
 
-**Pas encore fait** (pistes documentées dans `docs/notes_role5.md` et `contracts/ZK_DESIGN.md`, § 4) : cérémonie Groth16 à plusieurs participants (aujourd’hui locale, une seule personne) ; émission de tokens par tranches pour limiter ce que révèle le montant ; séparation de la clé du sel (`ZK_PROVER_PRIVATE_KEY`) et de la clé de l’operator.
+**Choix d’équipe : cérémonie locale, sans plusieurs participants.** La mise en place de Groth16 (*trusted setup*) reste faite en local, par une seule personne, et toute l’exécution (preuve, Anvil, vérification) reste locale et simple. En production, on ferait une cérémonie à plusieurs participants (chacun ajoute son propre secret, puis l’efface) pour qu’aucun membre seul ne puisse forger de preuve. Pour une démo locale sur Anvil, sans valeur réelle, ce n’était pas nécessaire. Cette limite est assumée et documentée (`contracts/ZK_DESIGN.md`, § 4) : celui qui a fait la cérémonie pourrait en théorie forger des preuves.
+
+**Non retenu pour ce projet** (pistes documentées dans `docs/notes_role5.md`) : émission de tokens par tranches pour limiter ce que révèle le montant ; séparation de la clé du sel (`ZK_PROVER_PRIVATE_KEY`) et de la clé de l’operator.
 
 ---
 
@@ -310,6 +312,7 @@ En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 co
 | **Qui écrit quoi** | Rôle 4 écrit `NetMeteringSettlement` (calcul `billing.py`, Rôle 2) et `CarbonCredit` (calcul `carbon_credit`, Rôle 5), en plus d’`OnChainZKReceipt`. Une table, un seul écrivain (`docs/models.md`) |
 | **Origine de `green_kwh` et `quota_kwh`** | `green_kwh` = énergie de pompage déplacée vers la fenêtre solaire ; `quota_kwh` = `daily_quota_limit` de la coopérative |
 | **Modèle de langage** | Groq (offre gratuite, `openai/gpt-oss-20b`), clé partagée dans `.env` |
+| **Cérémonie Groth16 locale** | Pas de cérémonie à plusieurs participants : la mise en place et toute l’exécution restent locales et simples (Anvil). Limite assumée, documentée dans `contracts/ZK_DESIGN.md`, § 4 |
 | **Prévention N+1** | Préchargement Django (`Prefetch`, `select_related`) plutôt que DataLoader (vue synchrone) |
 | **Ne pas fusionner `origin/mouin-role4`** | Ancienne copie compressée du travail du Rôle 4 : elle effacerait le dashboard, les tests GraphQL et le workflow n8n du Rôle 3 |
 
@@ -363,7 +366,7 @@ En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 co
 ### Rôle 5 — Mahdi
 - [ ] Démonstration du règlement on-chain pour la vidéo : preuve, transaction, tokens, vérification dans le dashboard.
 - [ ] Partie blockchain et ZK des slides, avec le tableau « ce qui est zero-knowledge et ce qui ne l’est pas ».
-- [ ] *(Si le temps le permet)* Cérémonie Groth16 à plusieurs participants ; émission de tokens par tranches ; séparation des clés.
+- [ ] Préparer la réponse de défense sur la cérémonie locale (pourquoi elle suffit pour la démonstration, et sa limite).
 
 ---
 
@@ -382,6 +385,7 @@ En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 co
 | Pourquoi un règlement `PENDING` à 0 millime ? | Le créneau de pompage prouvé est à venir : ses mesures n’existent pas encore. On écrit la ligne tout de suite (reliée au reçu), puis on la recalcule et la passe en `SETTLED` quand la période est complète, sans doublon. |
 | Pourquoi l’agent écrit-il le règlement sans le calculer ? | Une table, un seul écrivain : l’agent écrit, mais la facture vient de `billing.py` (Rôle 2) et le CO₂ de la preuve ZK (Rôle 5). Chacun reste responsable de son calcul. |
 | Votre preuve est-elle vraiment zero-knowledge ? | La preuve Groth16 oui ; mais le montant public de tokens permet de recalculer les kWh verts, et la cérémonie est locale (`contracts/ZK_DESIGN.md`, § 4). |
+| Pourquoi pas de cérémonie à plusieurs participants ? | La preuve est vraiment zero-knowledge, mais ses clés ont été générées par une seule personne. En production, on ferait une cérémonie à plusieurs participants pour qu’aucun membre seul ne puisse forger de preuve. Pour une démo locale sur Anvil, ce n’était pas nécessaire, et c’est documenté comme limite. |
 
 ---
 
