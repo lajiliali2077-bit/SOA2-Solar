@@ -517,7 +517,10 @@ def panel_console(token: str):
                 if response.status_code == 403:
                     st.error("Accès refusé : rôle ou gouvernorat non autorisé.")
                 elif response.status_code == 400:
-                    st.warning(f"Commande invalide : {response.text}")
+                    st.warning(f"Commande invalide : {response.text}"
+                               "précisez votre gouvernorat dans la commande."
+                               )
+                    st.caption(response.text)
                 elif response.status_code == 429:
                     retry_after = response.headers.get("Retry-After", "?")
                     st.warning(
@@ -736,6 +739,7 @@ def panel_schedules(token: str):
                             "Ce planning a déjà été décidé ou son créneau est terminé. "
                             "Actualisez la liste."
                         )
+                        st.rerun()
 
                     elif action_response.status_code == 404:
                         st.warning("Planning introuvable. Actualisez la liste.")
