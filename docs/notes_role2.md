@@ -38,14 +38,29 @@
 - **Référence de l'API** : `docs/api_rest.md` (adresses, filtres, qui voit quoi, format de `darja-intent`, exemple PowerShell, code pour le Rôle 4).
 - Suite Django : **164 tests, tous verts**.
 
-## Laissé pour la Semaine 4 (secondaire, ne bloque personne)
+## Semaine 4 : liste de départ (tout est fait, voir incrément 4)
 
-- [ ] Validation d'un planning par l'auditeur : `POST /api/v1/pump-schedules/<id>/approve/` et `/cancel/` (`PROPOSED` → `APPLIED` ou `CANCELLED`). À valider d'abord avec le groupe, car le Rôle 4 est le seul à écrire `PumpSchedule`.
-- [ ] Commande `refresh_settlements` : recalculer les règlements `PENDING` dont la période est complète (`period_is_complete`), puis `SETTLED`. À décider avec le Rôle 4 (qui écrit la table).
-- [ ] Tests automatiques du serveur MCP (6 outils, erreurs prévues, message clair des erreurs du Rôle 5).
-- [ ] `darja-intent` asynchrone (202 + id, puis lecture de l'état) si le délai d'attente gêne la démo.
-- [ ] Limite de débit (throttling DRF) sur `darja-intent`, pour protéger le quota Groq partagé.
-- [ ] Auditeur : si la commande ne cite aucun gouvernorat, refuser une exécution dont le gouvernorat complété par le LLM n'est pas le sien.
+- [x] Validation d'un planning par l'auditeur : `approve` et `cancel`.
+- [x] Commande `refresh_settlements`.
+- [x] Tests automatiques du serveur MCP.
+- [x] `darja-intent` asynchrone.
+- [x] Limite de débit sur `darja-intent`.
+- [x] Auditeur : gouvernorat obligatoire dans la commande.
+- [x] Trouvé en plus : **ressources MCP** (exigées par l'énoncé, absentes du serveur).
+
+## Incrément 4 (Semaine 4, 8 décembre 2026, branche Mohamed)
+
+- **Ressources MCP (exigence de l'énoncé § 4.2)** : le serveur n'avait que des outils, alors que l'énoncé demande au moins 2 ressources (et le rapport annonçait « 2 ressources »). Ajout de 3 ressources en JSON : `solargrid://network/feeders` (réseau, capacités, seuil 92 %, pompes), `solargrid://tariffs` (grille tarifaire) et le modèle `solargrid://anomalies/critical/{governorate}` (20 dernières anomalies CRITICAL). Vérifié par le vrai protocole stdio : 4 feeders, 3 tranches, 20 anomalies pour Tozeur.
+- **Tests du serveur MCP** : `test_mcp_server.py`, 11 tests (inventaire, outils, erreurs, ressources).
+- **Validation humaine des plannings** : `POST /api/v1/pump-schedules/<id>/approve/` (`PROPOSED` → `APPLIED`) et `/cancel/` (`PROPOSED` → `CANCELLED`). Auditeur (son gouvernorat) et admin ; ni le membre, ni le compte agent (il ne valide pas ses propres propositions). 409 si le planning est déjà décidé ou si le créneau est terminé (on ne peut plus l'appliquer, mais on peut l'annuler). Verrou `select_for_update` : deux validations simultanées ne peuvent pas se contredire. Seul le statut change ; la ligne reste créée par l'agent.
+- **`darja-intent` asynchrone** : `?async=true` → 202 immédiat avec `request_id` et `status_url` ; `GET /api/v1/darja-intent/<request_id>/` donne `RUNNING`, puis le résumé complet, ou `REJECTED` / `ERROR`. L'agent tourne dans un thread qui ferme sa connexion PostgreSQL à la fin. Résultat gardé 1 h dans le cache Django ; seuls l'auteur, l'admin et l'agent peuvent le lire (404 pour les autres, pour ne pas révéler qu'il existe).
+- **Limite de débit** : 10 commandes par minute et par utilisateur (`DARJA_INTENT_RATE`), puis 429 avec `Retry-After`. Chaque commande consomme le quota Groq partagé et peut produire une transaction.
+- **Gouvernorat obligatoire pour l'auditeur** : sans gouvernorat ni code de nœud dans la commande, 400 « Précisez le gouvernorat ». Avant, le LLM pouvait compléter un autre gouvernorat que le sien.
+- **Commande `refresh_settlements`** (`--dry-run`) : recalcule les règlements `PENDING` dont la période est terminée ; `SETTLED` quand toutes les mesures sont arrivées, sinon reste `PENDING` avec les montants à jour ; aucun tarif → reste `PENDING` et l'erreur est affichée. Ne crée jamais de règlement. Idempotente.
+- **Tests** : 27 nouveaux (`test_api_week4.py` : 16 ; `test_mcp_server.py` : 11). Suite Django : **191 tests, tous verts**.
+- **Essais réels** (8 décembre, `runserver`, vrai agent) : asynchrone 202 en 3 s puis `COMPLETED` après 8 s (outil en `mode = mcp`) ; commande sans gouvernorat → 400 ; annulation d'un planning réel → 200, puis `approve` → 409 ; `approve` par `coop_tozeur` → 403 ; 12 commandes de suite → 8 refusées en 400, puis 429 avec `Retry-After = 15`. `refresh_settlements --dry-run` sur la base de démo : 0 règlement (le Rôle 4 n'en écrit pas encore).
+- **À faire valider par l'équipe** : la règle « une table, un seul écrivain » (`docs/models.md`, Rôle 1) a deux exceptions limitées : l'auditeur change le **statut** d'un `PumpSchedule` (approve/cancel) et `refresh_settlements` met à jour les **montants et le statut** d'un `NetMeteringSettlement`. Aucune des deux ne crée de ligne : la création reste au Rôle 4.
+- **Limites** : le résultat asynchrone est dans le cache mémoire du processus `web` : il serait perdu après un redémarrage, et il faudrait Redis (déjà dans `docker-compose.yml`) avec plusieurs processus. Un planning `APPLIED` n'envoie encore aucun ordre réel à la pompe (pas de matériel) : c'est une décision enregistrée.
 
 ## Pour la défense : questions probables
 
@@ -54,4 +69,9 @@
 - Comment empêchez-vous un auditeur de commander un autre gouvernorat ? On lit le gouvernorat cité avec les règles déterministes du parseur, avant de lancer l'agent : pas de LLM dans ce contrôle de sécurité.
 - Pourquoi exposer la preuve Groth16 dans `zk-receipts` ? Elle est publique par nature et sert à revérifier le reçu ; seul `private_opening` est secret, et il n'est jamais stocké.
 - Pourquoi `settlement_amounts` alors que `compute_bill` existe déjà ? `compute_bill` sert la facture détaillée de l'API ; `settlement_amounts` donne les champs exacts du modèle : le Rôle 4 écrit la table sans traduire les noms, donc sans risque d'erreur. Le calcul reste à un seul endroit.
+- Quelle différence entre un outil et une ressource MCP ? Un outil fait un calcul ou une action (prévoir, optimiser, prouver, régler) ; une ressource est un document que l'agent lit pour connaître le contexte (réseau, tarifs, anomalies), sans rien déclencher.
+- Pourquoi l'agent ne valide-t-il pas ses propres plannings ? Séparation des pouvoirs : l'IA propose, un humain responsable (auditeur ou admin) décide. C'est aussi pour cela que le LLM ne prend aucune décision dans le graphe.
+- Pourquoi 409 et pas 400 quand on approuve un planning déjà annulé ? La demande est bien formée ; c'est l'état de la ressource qui l'empêche : 409 Conflict décrit exactement ce cas.
+- Pourquoi une version asynchrone de `darja-intent` ? L'agent peut prendre une minute ; un client qui attend aussi longtemps risque un délai dépassé. Avec 202 et une adresse d'état, le dashboard reste réactif.
+- Pourquoi limiter le débit ? Chaque commande appelle Groq (quota gratuit partagé par l'équipe) et peut écrire une transaction : sans limite, un seul utilisateur pourrait épuiser le quota pour tous.
 - Pourquoi REST et GraphQL donnent-ils les mêmes réponses ? Les règles de visibilité sont des fonctions uniques de `permissions.py` (`xxx_visible_to`), réutilisables par le schéma GraphQL.

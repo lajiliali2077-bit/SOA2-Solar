@@ -10,6 +10,7 @@ par un faux qui respecte le contrat 2.6 (crée une AgentLoopExecution sans anoma
 from datetime import datetime, timezone
 from unittest import mock
 
+from django.core.cache import cache
 from django.test import TestCase
 
 from .api_rest import DarjaIntentView
@@ -54,6 +55,9 @@ def faux_agent(gouvernorat="TOZEUR", statut="COMPLETED"):
 
 class DarjaIntentTests(BaseCase):
     URL = "/api/v1/darja-intent/"
+
+    def setUp(self):
+        cache.clear()  # la limite de débit (Semaine 4) compte les requêtes dans le cache
 
     def poster(self, user, corps, agent=None):
         agent = agent or faux_agent()
@@ -306,5 +310,7 @@ class PumpSchedulesTests(DonneesOnChain):
         for mauvais in ("?status=FINI", "?agent_execution=abc", "?from=hier"):
             self.assertEqual(self.client_de(self.admin).get(self.URL + mauvais).status_code, 400, mauvais)
 
-    def test_lecture_seule(self):
-        self.assertEqual(self.client_de(self.admin).post(self.URL, {}, format="json").status_code, 403)
+    def test_pas_de_creation_par_l_api(self):
+        # Semaine 4 : l'admin peut décider d'un planning (approve/cancel) mais jamais en créer un
+        self.assertEqual(self.client_de(self.admin).post(self.URL, {}, format="json").status_code, 405)
+        self.assertEqual(self.client_de(self.coop_toz).post(self.URL, {}, format="json").status_code, 403)

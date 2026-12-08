@@ -1,6 +1,6 @@
 # Outils MCP : SolarGridMCP (Rôle 2)
 
-Serveur : `mcp_server/solargrid_mcp.py`. SDK `mcp` 2.3.0 (classe `MCPServer`, qui remplace `FastMCP` de la version 1), transport **stdio**.
+Serveur : `mcp_server/solargrid_mcp.py`. SDK `mcp` 2.3.0 (classe `MCPServer`, qui remplace `FastMCP` de la version 1), transport **stdio**. **6 outils et 3 ressources** (Semaine 4).
 
 ## Lancer et appeler
 
@@ -27,6 +27,20 @@ Notes :
 - `get_cooperative_quota` donne le plafond, pas encore l'énergie déjà consommée dans la journée.
 - Vérifié le 7 décembre (Rôle 1) : l'agent appelle les 4 outils métier par ce serveur (`mode = mcp` dans `AgentLoopExecution.mcp_tools_invoked`), en local et dans Docker.
 - Dans Docker, le pont de l'agent (`agent/mcp_bridge.py`) transmet tout l'environnement au serveur (`env=dict(os.environ)`) : sans `DATABASE_URL`, Django ne démarre pas et l'agent repasse en appel direct.
+
+## Les 3 ressources (Semaine 4)
+
+L'énoncé (§ 4.2) demande au moins 2 ressources et 2 outils. Un **outil** fait un calcul ou une action ; une **ressource** est un document que l'agent lit pour connaître le contexte, sans rien déclencher. Toutes renvoient du JSON (`application/json`).
+
+| URI | Contenu | Source |
+|---|---|---|
+| `solargrid://network/feeders` | Feeders (nom, gouvernorat, capacité, seuil 92 %) et leurs nœuds (pompe, puissance, kWc) | base de données |
+| `solargrid://tariffs` | Grille net-metering en millimes/kWh, tranches en heure locale UTC+1 | base de données |
+| `solargrid://anomalies/critical/{governorate}` | Les 20 dernières anomalies CRITICAL d'un gouvernorat (modèle d'URI) | base de données |
+
+Lecture depuis un client : `await client.read_resource("solargrid://tariffs")`, puis `json.loads(resultat.contents[0].text)`. Gouvernorat inconnu dans le modèle d'URI : erreur avec la liste des valeurs possibles.
+
+Vérifié le 8 décembre par le vrai protocole stdio, sur les données de démo : 4 feeders, 3 tranches tarifaires, 20 anomalies CRITICAL pour Tozeur.
 
 ## Stubs (Semaines 1 et 2)
 
@@ -65,7 +79,9 @@ async with Client(parametres) as client:
 
 ## Tests
 
-Vérification de bout en bout avec `client_example.py` (7 jours de télémétrie simulée : `Feeder-TOZ-01` donne `peak_pct` d'environ 98 %). Le serveur est aussi exercé par les tests du pont MCP du Rôle 4 (`agent/test_mcp_bridge.py`) et par la chaîne complète du 7 décembre. Tests automatiques propres au serveur : non faits (limite assumée).
+- **Tests automatiques du serveur** (Semaine 4) : `backend/tunisovereign_core/test_mcp_server.py`, 11 tests sur base de test : inventaire (6 outils, 2 ressources, 1 modèle d'URI), `get_feeder_status` (dernière mesure, surcharge > 92 %, feeder sans mesure, introuvable), `get_cooperative_quota` (UUID invalide, introuvable), erreur prévue renvoyée par le protocole avec son message, conversion des erreurs du Rôle 5, contenu des 3 ressources. Lancer : `python manage.py test tunisovereign_core.test_mcp_server`.
+- Vérification de bout en bout avec `client_example.py` (7 jours de télémétrie simulée : `Feeder-TOZ-01` donne `peak_pct` d'environ 98 %).
+- Le protocole stdio lui-même est exercé par les tests du pont MCP du Rôle 4 (`agent/test_mcp_bridge.py`) et par la chaîne complète du 7 décembre.
 
 ## Point d'accès lié : `POST /api/v1/darja-intent/` (Semaine 3)
 

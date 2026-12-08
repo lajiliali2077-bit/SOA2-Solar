@@ -1,13 +1,13 @@
 # API REST : SolarSouk-STEG (Rôle 2)
 
 Référence des points d'accès pour les autres rôles (dashboard, README, slides). Code : `backend/tunisovereign_core/api_rest.py` ; règles de visibilité : `permissions.py`.
-État au 7 décembre 2026 (Semaine 3).
+État au 8 décembre 2026 (Semaine 4).
 
 ## Conventions
 
 - Base : `http://localhost:8000` (`http://web:8000` depuis un conteneur).
 - JWT obligatoire sauf inscription et connexion : en-tête `Authorization: Bearer <access>`. Jeton d'accès valable 30 min, refresh 1 jour.
-- Codes : 200 lu · 201 créé · 400 demande invalide · 401 pas connecté · 403 connecté mais interdit (rôle, ou objet hors de son périmètre) · 422 facture impossible (aucun tarif) · 503 agent indisponible.
+- Codes : 200 lu · 201 créé · 202 accepté (commande asynchrone) · 400 demande invalide · 401 pas connecté · 403 connecté mais interdit (rôle, ou objet hors de son périmètre) · 404 introuvable · 405 méthode non prévue · 409 conflit d'état (planning déjà décidé ou terminé) · 422 facture impossible (aucun tarif) · 429 trop de commandes (en-tête `Retry-After`) · 503 agent indisponible.
 - Listes paginées : `{"count", "next", "previous", "results"}`, 50 par page.
 - Horodatages en UTC (ISO 8601). Argent en millimes entiers.
 
@@ -19,8 +19,9 @@ Référence des points d'accès pour les autres rôles (dashboard, README, slide
 | Coopératives | via ses nœuds | son gouvernorat | tout |
 | Anomalies | celles de ses nœuds (pas les surcharges de feeder) | son gouvernorat | tout ; écriture (POST) |
 | Plannings de pompes, règlements | ceux de ses nœuds | son gouvernorat | tout |
+| Décider d'un planning (approve, cancel) | ❌ 403 | son gouvernorat | admin ✅ ; agent ❌ (il ne valide pas ses propres propositions) |
 | Reçus on-chain | ceux des règlements de ses nœuds | son gouvernorat, et les exécutions de l'agent qu'il voit | tout |
-| Commande darija (agent) | ❌ 403 | son gouvernorat uniquement | ✅ |
+| Commande darija (agent) | ❌ 403 | son gouvernorat uniquement, qu'il doit citer | ✅ |
 
 Les mêmes règles sont des fonctions réutilisables par GraphQL : `nodes_visible_to`, `feeders_visible_to`, `cooperatives_visible_to`, `readings_visible_to`, `anomalies_visible_to`, `agent_runs_visible_to`, `pump_schedules_visible_to`, `settlements_visible_to`, `receipts_visible_to`.
 
@@ -37,8 +38,11 @@ Les mêmes règles sont des fonctions réutilisables par GraphQL : `nodes_visibl
 | `GET /api/v1/readings/`, `/<id>/` | `node`, `metric_type`, `from`, `to`, `page_size` (≤ 500) | `is_injected_anomaly` jamais exposé |
 | `GET /api/v1/tariffs/`, `/<id>/` | | Lecture pour tout utilisateur connecté |
 | `GET`, `POST /api/v1/anomalies/`, `GET /<id>/` | | POST : admin et agent |
-| `POST /api/v1/darja-intent/` | `{"text": "..."}` ou `{"message": "..."}` (≤ 2000 caractères) | Lance l'agent ; voir ci-dessous |
+| `POST /api/v1/darja-intent/` | `{"text": "..."}` ou `{"message": "..."}` (≤ 2000 caractères) ; `?async=true` pour la version asynchrone | Lance l'agent ; voir ci-dessous. Limite : 10 commandes par minute et par utilisateur (`DARJA_INTENT_RATE`) |
+| `GET /api/v1/darja-intent/<request_id>/` | | État d'une commande asynchrone (auteur, admin ou agent) |
 | `GET /api/v1/pump-schedules/`, `/<id>/` | `node`, `status` (`PROPOSED`, `APPLIED`, `CANCELLED`), `agent_execution`, `from`, `to` (sur le début du créneau) | Créneaux proposés par l'agent |
+| `POST /api/v1/pump-schedules/<id>/approve/` | | `PROPOSED` → `APPLIED` ; 409 si déjà décidé ou créneau terminé |
+| `POST /api/v1/pump-schedules/<id>/cancel/` | | `PROPOSED` → `CANCELLED` ; 409 si déjà décidé |
 | `GET /api/v1/settlements/`, `/<id>/` | `node`, `status` (`PENDING`, `SETTLED`, `FAILED`) | Avec `carbon_credit` et `tx_hash` |
 | `GET /api/v1/zk-receipts/`, `/<id>/` | `verified` (`true`/`false`), `tx_hash`, `node` | Preuve Groth16 dans `public_inputs_json` ; `private_opening` jamais stocké |
 
@@ -63,7 +67,22 @@ Appelle `run_agent_from_text(text)` (Rôle 4) et répond **quand l'exécution es
 
 - `status` peut être `COMPLETED`, `ESCALATED` (raison dans `final_recommendation`) ou `FAILED` : la réponse reste 201, car l'exécution a bien été créée.
 - `tx_hash` est `null` pour un `STATUS_QUERY`, une escalade, ou une période déjà réglée par une exécution précédente.
-- 403 si un auditeur cite un autre gouvernorat que le sien (lu par les règles du parseur darija, avant de lancer l'agent).
+- 403 si un auditeur cite un autre gouvernorat que le sien ; 400 s'il n'en cite aucun (ni nom, ni code de nœud), car le LLM pourrait alors en compléter un autre. Contrôle fait par les règles du parseur darija, avant de lancer l'agent.
+
+### Version asynchrone (Semaine 4)
+
+Pour ne pas bloquer le client pendant que l'agent travaille :
+
+```
+POST /api/v1/darja-intent/?async=true   {"text": "..."}
+→ 202 {"request_id": "ee17...", "status": "RUNNING", "status_url": "/api/v1/darja-intent/ee17.../"}
+
+GET /api/v1/darja-intent/ee17.../        (toutes les 1 à 2 s)
+→ {"status": "RUNNING"} puis le même résumé que la version synchrone (COMPLETED, ESCALATED, FAILED),
+  ou {"status": "REJECTED"} (commande refusée par l'agent) / {"status": "ERROR"} (agent indisponible)
+```
+
+Le résultat est gardé 1 heure dans le cache Django (mémoire du processus `web`). Essai réel : 202 en 3 s, résultat `COMPLETED` après 8 s.
 
 ## Exemple (PowerShell)
 
@@ -89,3 +108,5 @@ reglement, _ = NetMeteringSettlement.objects.update_or_create(
 ```
 
 Période planifiée (lendemain) : montants à 0 et `PENDING` ; le même appel, relancé quand les mesures sont arrivées, met la ligne à jour sans doublon.
+
+**Recalcul automatique (Semaine 4).** La commande `python manage.py refresh_settlements` (`--dry-run` pour essayer sans écrire) recalcule les règlements `PENDING` dont la période est terminée, et les passe en `SETTLED` quand toutes les mesures sont là. Elle ne crée jamais de règlement : la création reste au Rôle 4.
