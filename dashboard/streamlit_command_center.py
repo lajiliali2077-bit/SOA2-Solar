@@ -517,9 +517,10 @@ def panel_console(token: str):
                 if response.status_code == 403:
                     st.error("Accès refusé : rôle ou gouvernorat non autorisé.")
                 elif response.status_code == 400:
-                    st.warning(f"Commande invalide : {response.text}"
-                               "précisez votre gouvernorat dans la commande."
-                               )
+                    st.warning(
+                        "Commande invalide. Si vous êtes auditeur, "
+                        "précisez votre gouvernorat dans la commande."
+                    )
                     st.caption(response.text)
                 elif response.status_code == 429:
                     retry_after = response.headers.get("Retry-After", "?")
