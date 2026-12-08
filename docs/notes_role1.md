@@ -34,14 +34,18 @@ Journal de travail pour les slides et la défense orale individuelle.
 - [x] 6a. UML de classes (`docs/uml.md`, § 1) (Semaine 3)
 - [x] 6b. Diagrammes de séquence : chaîne complète et commande darija ; graphe de l'agent (`docs/uml.md`, § 2 à 4) (Semaine 3)
 - [x] 6c. Schéma d'architecture et matrice des protocoles (`docs/uml.md`, § 5) (Semaine 3)
-- [ ] 6d. Assemblage des slides (`.pptx` et `.pdf`) et de la vidéo
-- [ ] 6e. Fusion des branches : toutes réunies dans `Alibranch` (Semaine 3) ; reste la fusion dans `testmain`, puis `main` après validation de l'équipe
+- [x] 6d. Slides `.pptx` et `.pdf` (`livrables/`, Semaine 4) ; script de la vidéo (`livrables/script_video.md`)
+- [ ] 6d-bis. Enregistrement de la vidéo `.mp4` (écran + voix, avec les Rôles 2 à 5)
+- [x] 6e. Fusion des branches : `Alibranch` → `testmain` → `main` (vérifié le 8 décembre : les deux sont dans `origin/main`, branche `WEEK4-Build_(same_as_main)`)
 - [x] 7. Test de bout en bout avec l'agent réel du Rôle 4 et `TriggerUrgentAudit` (Semaine 3)
 - [x] 7b. gRPC : signature HMAC-SHA256 des paquets (simulateur → serveur) (Semaine 3)
 - [x] 7c. Tests automatisés : `detect_anomalies`, `agent_trigger.py`, serveur gRPC, seed (Semaine 3)
 - [x] 7d. Alerte n8n (webhook du Rôle 3) depuis `agent_trigger.py` (Semaine 3)
 - [x] 7e. Docker : Node + snarkjs dans l'image, Anvil persistant (`--state`) (Semaine 3)
-- [ ] 8. Démarrage en une commande `docker compose up` (critère 6.2 de l'énoncé) : services déjà tous démarrés par `up` ; reste à intégrer les données de démo
+- [ ] 8. Démarrage en une commande `docker compose up` (critère 6.2 de l'énoncé) : services déjà tous démarrés par `up` ; les données de démo restent chargées par `docker compose run --rm simulate` (choix assumé : ~1 min d'agent réel, pas à chaque démarrage)
+- [x] 9. `TriggerUrgentAudit` renvoie le `tx_hash` d'un reçu réutilisé, avec un test (Semaine 4)
+- [x] 10. Démonstration de zéro dans Docker (`down -v`, `up -d --build`, `run --rm simulate`), reçus et règlements vérifiés (Semaine 4)
+- [x] 11. Script de l'archive de remise (`livrables/make_archive.ps1`), essayé à blanc (Semaine 4)
 
 ## Prochaines étapes
 
@@ -66,14 +70,35 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 
 ### Semaine 4 (Rôle 1)
 
-- [ ] **`docker compose up` en une commande** (8) : lever la règle provisoire « toujours nommer les services ».
-- [ ] **README final** : compléter avec les parties des Rôles 2 à 5, mettre à jour l'annexe D et les tableaux de la Semaine 4.
-- [ ] **Slides** (`.pptx` et `.pdf`) : UML de classes et de séquence, schéma d'architecture, matrices de comparaison des protocoles et de l'architecture, captures d'écran, tableau des métriques (précision, rappel, F1).
-- [ ] **Vidéo** (`.mp4`, 5 à 10 minutes) : flux gRPC en direct, détection d'anomalie, boucle de l'agent, règlement on-chain, tableau de bord.
-- [ ] **Remise** : archive unique (`.zip` ou `.rar`), objet du message `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
+- [x] **Fusion** `Alibranch` → `testmain` → `main` : faite (branche `WEEK4-Build_(same_as_main)`).
+- [x] **`TriggerUrgentAudit`** : `tx_hash` d'un reçu réutilisé lu dans `parsed_intent_json["tx_hash"]`, test ajouté, vérifié en réel (voir le journal).
+- [x] **Démonstration de zéro** dans Docker : chaîne complète, `verify_tx.py` 7/7, règlement et crédit carbone lus par l'API REST.
+- [x] **Slides** (`livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, 19 slides avec notes de l'orateur) : architecture, UML de classes, séquence, graphe de l'agent, matrice des protocoles, métriques ML, résultats de la démo, captures du dashboard, tests, barème, limites.
+- [x] **Captures** : 6 onglets du dashboard et diagrammes UML en PNG (`livrables/captures/`).
+- [x] **Script de la vidéo** (`livrables/script_video.md`) : déroulé minuté par rôle, commandes prêtes à copier.
+- [ ] **Vidéo** (`.mp4`, 5 à 10 minutes) : à enregistrer (écran + voix) en suivant le script ; la déposer dans `livrables/`.
+- [ ] **Remise** : lancer `.\livrables\make_archive.ps1 -Section "<section>" -Group "<numéro>"` une fois la vidéo ajoutée ; il donne l'archive et l'objet du message `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
+- [ ] **Installation de zéro sur une seconde machine** (avec l'équipe) : faite sur ma machine seulement.
+- [ ] **README** : passer le rapport en Semaine 4 (cocher le § 8, 277 tests, fusion faite) une fois la vidéo enregistrée.
 - [ ] **Préparation de la défense orale** : relire ce journal, répéter les réponses de « Pour la défense ».
 
 ## Journal (le plus récent en haut)
+
+### Semaine 4 — `tx_hash` réutilisé, démo de zéro, slides, remise (2026-12-08, branche main)
+- **`TriggerUrgentAudit`** (`grpc_service/server.py`) : si aucun reçu n'est rattaché à l'exécution, le serveur lit le `tx_hash` que l'agent (Rôle 4) recopie dans `parsed_intent_json["tx_hash"]` quand il réutilise le reçu d'une période déjà réglée. Nouveau test `test_reused_receipt_tx_hash_is_read_from_parsed_intent` (deux exécutions, un seul reçu, même `tx_hash` renvoyé deux fois). `docs/uml.md` § 2 précisé.
+- **Démonstration de zéro dans Docker** : `docker compose down -v`, `up -d --build` (8 services ; `init` applique les migrations et le seed), `run --rm simulate` :
+  - 33 600 / 33 600 paquets signés HMAC ; 42 surcharges + 202 anomalies de nœud = 244 événements (identique aux Semaines 2 et 3) ;
+  - contrat déployé automatiquement à `0xe7f1725E…` (adresse attendue, celle de `.env.example`) ;
+  - exécution 1 (anomalie 37, Feeder-TOZ-01) : `COMPLETED`, confiance 0,9, 4 outils en `mode = mcp`, aucun stub ; 2 `PumpSchedule` PROPOSED (TOZ-001 10 h–12 h, TOZ-002 12 h–14 h UTC, le 9 décembre) ;
+  - reçu au bloc 36 ; `verify_tx.py` **7/7** ; règlement n° 1 TOZ-001 `PENDING` relié au reçu ; crédit carbone 30 kWh × 0,468 = **14,04 kg** ;
+  - `GET /api/v1/settlements/` et `/zk-receipts/` en `auditeur_tozeur` : 200, le règlement porte son `tx_hash` et son crédit carbone.
+- **Correctif vérifié en réel** : `test_audit_client.py` dans le conteneur `grpc` → TOZ-001 lance l'exécution 2 sur la même période ; 1 seul reçu en base, et `TriggerUrgentAudit` renvoie `COMPLETED` **avec** `tx_hash = 0x42cc0a26…` (vide en Semaine 3) ; KEB-001 → `NO_CRITICAL_ANOMALY` ; XXX-999 → `UNKNOWN_NODE`.
+- **Défaut trouvé pendant la démo** : dans Docker, le dashboard s'arrêtait sur « DASHBOARD_PASSWORD est absent du fichier .env » (le `.env` partagé n'a pas cette clé). Correctif dans `docker-compose.yml` : `DASHBOARD_PASSWORD` prend par défaut `SEED_USER_PASSWORD`, puis le mot de passe de démo du seed. Après correction, les 6 onglets s'affichent (captures dans `livrables/captures/`).
+- **Tests rejoués** : Django **165/165** (164 + le nouveau test) ; sans base **77/77**. Foundry (19) et pipeline ZK (16) inchangés depuis la Semaine 3. **Total : 277 tests.**
+- **Slides** : `livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, 19 slides avec notes de l'orateur. Diagrammes rendus depuis le Mermaid de `docs/uml.md` (séquence simplifiée à 6 participants pour la slide, la version détaillée reste dans `docs/uml.md`). Vérifiées : validation du fichier et relecture visuelle de chaque slide.
+- **Vidéo** : `livrables/script_video.md` (déroulé de 8 à 9 minutes, segment de chaque rôle, commandes). L'enregistrement (écran + voix) reste à faire.
+- **Remise** : `livrables/make_archive.ps1` prend les fichiers suivis par git et les nouveaux fichiers non ignorés (jamais `.env`, `node_modules`, `.venv`), vérifie la présence des slides, prévient si la vidéo manque. Essai à blanc : 127 fichiers, aucun secret.
+- Non fait / limites : vidéo à enregistrer ; numéro de groupe et section à confirmer pour le nom de l'archive ; installation sur une seconde machine ; alerte Telegram non testée sur cette machine (workflow n8n non importé : HTTP 404, détection non bloquée) ; `down -v` a effacé les données n8n locales (rien n'y était configuré).
 
 ### Semaine 3 — Fusion de `mouin-final` et validation finale (2026-12-08, branche Alibranch)
 - Fait : fusion de `mouin-final` (Rôle 4) dans `Alibranch` (commit `15a138b`), sans conflit. Apporte `write_settlement` dans `agent/langgraph_agent.py` (écriture de `NetMeteringSettlement` et `CarbonCredit`), 6 tests (`agent/test_write_settlement.py`) et ses mises à jour de `docs/notes_role4.md` et `docs/READMEWEEK3.md`.
@@ -225,6 +250,12 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
   Oui, le 7 décembre : anomalie de surcharge → agent (4 outils via MCP) → pointe 98,3 % ramenée à 40,5 % → preuve Groth16 → transaction sur Anvil → reçu en base → vérification indépendante 7 contrôles sur 7.
 - Pourquoi `--state` pour Anvil ?
   Sans lui, la blockchain locale est vide à chaque redémarrage : les reçus en base ne seraient plus vérifiables pendant la démo.
+- Pourquoi `TriggerUrgentAudit` lit-il `parsed_intent_json` en plus du reçu ?
+  Un reçu est lié en OneToOne à sa première exécution ; si l'audit tombe sur une période déjà réglée, le contrat refuse un second règlement et l'agent réutilise le reçu existant. L'agent recopie son `tx_hash` dans la nouvelle exécution, et le serveur le renvoie : l'auditeur obtient toujours la preuve on-chain.
+- Pourquoi les données de démo ne sont-elles pas chargées par `docker compose up` ?
+  Le chargement lance l'agent réel (Groq, preuve ZK, transaction : environ 1 min) ; on le garde dans un service à part (`run --rm simulate`) pour que `up` reste rapide et ne crée pas de transaction à chaque démarrage.
+- Comment être sûr que la démo marche sur une machine neuve ?
+  Elle a été refaite de zéro (`down -v`, `up -d --build`, `run --rm simulate`) : base et blockchain vides, puis chaîne complète vérifiée 7/7. Cela a révélé un défaut (mot de passe du dashboard absent du `.env`), corrigé dans `docker-compose.yml`.
 
 ## Points ouverts
 
@@ -234,7 +265,8 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - ~~`run_agent` doit renseigner `anomaly`~~ : vérifié sur une exécution réelle (Semaine 3).
 - ~~Contrat gRPC : flux client et HMAC~~ : flux client conforme ; HMAC implémenté et testé (Semaine 3).
 - Types d'anomalie de nœud : règles écrites d'après le simulateur ; à revoir si le simulateur change.
-- `TriggerUrgentAudit` sur une période déjà réglée : `tx_hash` vide (reçu rattaché à la première exécution). Amélioration possible : renvoyer le reçu existant du même commitment. Depuis le 8 décembre, l'agent recopie ce `tx_hash` dans `parsed_intent_json["tx_hash"]` : il reste à le lire dans `grpc_service/server.py` (Semaine 4).
+- ~~`TriggerUrgentAudit` sur une période déjà réglée : `tx_hash` vide~~ : résolu (Semaine 4), le serveur lit `parsed_intent_json["tx_hash"]` ; testé et vérifié en réel.
+- `.env` partagé de l'équipe : ajouter `DASHBOARD_USER` et `DASHBOARD_PASSWORD` (voir `.env.example`) pour le dashboard lancé hors Docker ; dans Docker, une valeur par défaut existe désormais.
 - Visibilité GraphQL (Rôle 3) : les exécutions lancées en darija n'ont pas d'anomalie, donc l'auditeur régional ne les voit pas (`visible_agent_runs` filtre par anomalie). Correction proposée à Adem : filtrer aussi par `parsed_intent_json__governorate`.
 - ~~Incohérence REST / GraphQL pour `COOP_MEMBER` et les anomalies (Rôles 2 et 3)~~ : résolue par le Rôle 2 (Semaine 3), ses nœuds uniquement des deux côtés.
 
