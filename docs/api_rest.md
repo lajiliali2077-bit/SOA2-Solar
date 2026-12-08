@@ -22,11 +22,7 @@ Référence des points d'accès pour les autres rôles (dashboard, README, slide
 | Décider d'un planning (approve, cancel) | ❌ 403 | son gouvernorat | admin ✅ ; agent ❌ (il ne valide pas ses propres propositions) |
 | Reçus on-chain | ceux des règlements de ses nœuds | son gouvernorat, et les exécutions de l'agent qu'il voit | tout |
 | Commande darija (agent) | ❌ 403 | son gouvernorat uniquement, qu'il doit citer | ✅ |
-<<<<<<< HEAD
-=======
-
-Cette matrice est vérCette matrice est vérifiée automatiquement, point d'accès par point d'accès et rôle par rôle : `test_api_matrix.py`.ifiée automatiquement, point d'accès par point d'accès et rôle par rôle : `test_api_matrix.py`.
->>>>>>> 6814df5 (Role 3: integration API, tests et dashboard)
+Cette matrice est vérifiée automatiquement, point d'accès par point d'accès et rôle par rôle : `test_api_matrix.py`.
 
 Les mêmes règles sont des fonctions réutilisables par GraphQL : `nodes_visible_to`, `feeders_visible_to`, `cooperatives_visible_to`, `readings_visible_to`, `anomalies_visible_to`, `agent_runs_visible_to`, `pump_schedules_visible_to`, `settlements_visible_to`, `receipts_visible_to`.
 
