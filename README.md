@@ -6,6 +6,8 @@
 
 **Rapport Week 3 : https://docs.google.com/document/d/1MJCtoTI56yHpVhVJV2Wmswta8NVkbs3zBsTnhNsbRGc/edit?usp=sharing**
 
+**Vidéo démonstration : https://drive.google.com/drive/folders/1xuftMGPijVMyIQvIxS17iq7Jz3wmdzZu?usp=sharing**
+
 > Chaque rapport décrit l’état du code sur la branche Git de sa semaine : Rapport Week 1 → `WEEK1-Build`, Rapport Week 2 → `WEEK2-Build`, Rapport Week 3 → `WEEK3-Build`, Rapport Week 4 (ce document) → `main` (copie : `WEEK4-Build_(same_as_main)`).
 
 > **Projet DS2 · SOA · Track 7 · 3 BI 1 · ISGT**
