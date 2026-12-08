@@ -6,6 +6,7 @@ from strawberry.django.views import GraphQLView
 
 from tunisovereign_core.api_rest import DarjaIntentStatusView, DarjaIntentView, LoginView, RegisterView, router
 from tunisovereign_core.schema_graphql import schema
+from tunisovereign_core.sse_realtime import sse_events_view
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -15,5 +16,6 @@ urlpatterns = [
     path("api/v1/darja-intent/", DarjaIntentView.as_view(), name="darja-intent"),
     path("api/v1/darja-intent/<str:request_id>/", DarjaIntentStatusView.as_view(), name="darja-intent-status"),
     path("api/v1/", include(router.urls)),
+    path("api/v1/stream/events/", sse_events_view, name="sse-events"),
     path("graphql/", csrf_exempt(GraphQLView.as_view(schema=schema))),
 ]
