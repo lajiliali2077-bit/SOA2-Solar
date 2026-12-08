@@ -4,7 +4,7 @@
 
 **Rapport Week 2 : https://docs.google.com/document/d/18-YcGbNMvcsnZCtecL9I-uLF3qEXBgRv4iEamIIV43M/edit?usp=drive_link**
 
-**Rapport Week 3 :** [`docs/README_WEEK3.md`](docs/README_WEEK3.md) (copie du README de la branche `WEEK3-Build`)
+**Rapport Week 3 : https://docs.google.com/document/d/1MJCtoTI56yHpVhVJV2Wmswta8NVkbs3zBsTnhNsbRGc/edit?usp=sharing**
 
 > Chaque rapport décrit l’état du code sur la branche Git de sa semaine : Rapport Week 1 → `WEEK1-Build`, Rapport Week 2 → `WEEK2-Build`, Rapport Week 3 → `WEEK3-Build`, Rapport Week 4 (ce document) → `main` (copie : `WEEK4-Build_(same_as_main)`).
 
@@ -318,9 +318,9 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 | `script_video.md` | Déroulé de la vidéo (8 à 9 minutes) : segment et texte de chaque rôle, commandes prêtes à copier |
 | `make_archive.ps1` | Construit l’archive de remise : fichiers suivis par git et nouveaux fichiers non ignorés (jamais `.env`, `node_modules`, `.venv`), vérifie les slides, prévient si la vidéo manque. Essai à blanc : 127 fichiers, aucun secret |
 
-**Documentation.** `docs/uml.md` (comportement de `TriggerUrgentAudit` sur une période déjà réglée) ; `docs/notes_role1.md` (journal de la Semaine 4, questions de défense) ; `docs/README_WEEK3.md` (rapport de la Semaine 3 conservé).
+**Documentation.** `docs/uml.md` (comportement de `TriggerUrgentAudit` sur une période déjà réglée) ; `docs/notes_role1.md` (journal de la Semaine 4, questions de défense).
 
-**Fichiers :** `grpc_service/server.py`, `backend/tunisovereign_core/test_grpc_service.py`, `docker-compose.yml`, `docs/uml.md`, `docs/notes_role1.md`, `docs/README_WEEK3.md`, `livrables/`, `README.md`.
+**Fichiers :** `grpc_service/server.py`, `backend/tunisovereign_core/test_grpc_service.py`, `docker-compose.yml`, `docs/uml.md`, `docs/notes_role1.md`, `livrables/`, `README.md`.
 
 **Finalisation (8 décembre au soir, après les dernières fusions des Rôles 3 et 5).**
 
@@ -332,7 +332,7 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 | Captures | `role2_api_demo.txt` (JWT, filtrage par rôle, règlement et reçu, refus darija, mode asynchrone, `approve` / `cancel`) et `role4_agent_cases.txt` (`COMPLETED` et `ESCALATED`), obtenues par l’API réelle dans Docker | Voir `livrables/captures/` |
 | Tests | Toutes les suites relancées sur le code final | **328 / 328** (§ 5.2) |
 | n8n et Telegram | Message du workflow amélioré (`workflows/solarsouk_n8n_critical_alert.json`) : un champ par ligne, code du nœud ajouté, `parse_mode` HTML (le Markdown mangeait les `_` de `FEEDER_OVERLOAD`), sans pied de page n8n. Nouveau script `workflows/configurer_telegram.ps1` : identifiant « Telegram account », import et publication du workflow, essais LOW et CRITICAL | **Exécutable sur la machine du Rôle 1** : workflow publié, bot @solarsouk_bot ; alerte de test et alerte réelle envoyée depuis le conteneur `web` (`notify_n8n_critical`, anomalie n° 1, Feeder-TOZ-01) acceptées par Telegram |
-| Rapport | § 1 complété par la description détaillée du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; rapport de la Semaine 3 restauré dans `docs/README_WEEK3.md` | — |
+| Rapport | § 1 complété par la description détaillée du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; rapport de la Semaine 3 référencé par son lien Google Docs en tête du README | — |
 
 ### 4.2 Rôle 2 — Mohamed : API REST, permissions, MCP
 
@@ -626,7 +626,7 @@ python -m unittest contracts.test_zk_pipeline
 | `workflows/` | `solarsouk_n8n_critical_alert.json` (alerte Telegram sur CRITICAL) | Rôle 3 | ✅ |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | Image (Python + Node), services, configuration | Rôle 1 | ✅ |
 | `livrables/` | Présentation PDF, captures (dashboard, UML, API, agent, démo on-chain), script de la vidéo, script de l’archive | Rôle 1 (assemblage), tous | 🟡 vidéo à ajouter |
-| `docs/` | `models.md`, `contrats_interfaces.md`, `api_rest.md`, `mcp_tools.md`, `uml.md`, `notes_role1.md` à `notes_role5.md`, `README_WEEK3.md` | Tous | ✅ |
+| `docs/` | `models.md`, `contrats_interfaces.md`, `api_rest.md`, `mcp_tools.md`, `uml.md`, `notes_role1.md` à `notes_role5.md` | Tous | ✅ |
 
 ### Annexe C — Conformité à l’énoncé officiel (Track 7)
 

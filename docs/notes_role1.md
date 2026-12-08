@@ -80,7 +80,7 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - [ ] **Vidéo** (`.mp4`, 5 à 10 minutes) : à enregistrer (écran + voix) en suivant le script ; la déposer dans `livrables/`.
 - [ ] **Remise** : lancer `.\livrables\make_archive.ps1 -Section "<section>" -Group "<numéro>"` une fois la vidéo ajoutée ; il donne l'archive et l'objet du message `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
 - [x] **Installation de zéro sur une seconde machine** : refaite par le Rôle 5 sur sa machine (8 décembre), chaîne complète et 7/7.
-- [x] **README de la Semaine 4** : rédigé ; rapport de la Semaine 3 conservé dans `docs/README_WEEK3.md`.
+- [x] **README de la Semaine 4** : rédigé ; rapport de la Semaine 3 référencé par son lien Google Docs en tête du README (`docs/README_WEEK3.md` retiré).
 - [x] **README final** : description détaillée du projet (reprise du rapport de la Semaine 1), parties des Rôles 2 à 5 intégrées, 328 tests.
 - [x] **Présentation finale en PDF seulement** (`livrables/SolarSouk-STEG_Track7_slides.pdf`, 22 slides) : SSE ajouté à la chaîne et à la matrice des protocoles, nouvelles slides « Supervision » (17) et « Alerte n8n → Telegram » (18), 328 tests, barème à jour. PDF rendu par LibreOffice dans un conteneur Docker temporaire ; le `.pptx` de travail est retiré du dépôt, `make_archive.ps1` n'exige plus que le PDF.
 - [ ] **README** : passer la vidéo et l'archive en ✅ après la remise.
@@ -95,7 +95,7 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - **Captures** : `livrables/captures/role2_api_demo.txt` (JWT, filtrage par rôle, règlement et reçu, refus darija 403/400, asynchrone 202 → `COMPLETED`, `approve` 403/200/409) ; `role4_agent_cases.txt` (`COMPLETED` 4 outils en `mode = mcp`, `ESCALATED` confiance 0,2).
 - **Tests relancés** : Django **213** ; sans base **77** ; pipeline ZK **19** ; Foundry **19**. **Total : 328, 0 échec.**
 - **n8n** : workflow importé dans le n8n local ; n8n refuse l'activation sans l'identifiant « Telegram account ».
-- **Rapport** : § 1 du README complété par la description du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; `docs/README_WEEK3.md` restauré.
+- **Rapport** : § 1 du README complété par la description du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; rapport de la Semaine 3 remplacé par son lien Google Docs (`docs/README_WEEK3.md` supprimé).
 - Puis : présentation finale en PDF (22 slides) et `.pptx` retiré ; alerte Telegram vérifiée par le Rôle 3 (captures), message du workflow amélioré.
 - Non fait : vidéo ; archive (numéro de groupe à confirmer).
 
