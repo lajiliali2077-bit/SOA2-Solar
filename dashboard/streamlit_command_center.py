@@ -464,29 +464,50 @@ def panel_console(token: str):
     endpoint = os.getenv("DARJA_INTENT_URL", "").strip()
     if not endpoint:
         st.info(
-            "Endpoint `darja-intent` (Rôle 2) pas encore disponible sur le backend. "
-            "Dès que Mohamed aura livré la route et son format JSON, la console "
-            "l'appellera en POST avec votre jeton JWT puis relira `agentRuns`."
+            "Endpoint `darja-intent` (Rôle 2) non configuré. "
+            "Ajoutez `DARJA_INTENT_URL=/api/v1/darja-intent/` dans `.env`."
         )
 
     prompt = st.text_area(
         "Message opérateur (darija ou français)",
-        placeholder="Ex. : Surcharge sur Feeder-TOZ-01, quelle action recommander ?",
+        placeholder="Ex. : 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla",
         key="console_prompt",
     )
     if st.button("Envoyer à l'agent", key="console_send", disabled=not endpoint):
         if prompt.strip():
-            r = requests.post(
-                f"{BASE_URL}{endpoint}",
-                json={"message": prompt.strip()},
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=30,
-            )
-            if r.status_code == 404:
+            url = f"{BASE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
+            with st.spinner("L'agent analyse la demande (20 s à 1 min)..."):
+                r = requests.post(
+                    url,
+                    json={"message": prompt.strip()},
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=120,
+                )
+            if r.status_code == 403:
+                st.error(
+                    "Accès refusé (HTTP 403) : seuls l'auditeur (sur son gouvernorat), "
+                    "l'admin et l'agent peuvent commander l'agent."
+                )
+            elif r.status_code == 404:
                 st.warning("Endpoint pas encore disponible (HTTP 404).")
+            elif r.status_code in (400, 503):
+                st.warning(f"Requête non aboutie (HTTP {r.status_code}) : {r.text}")
             else:
                 r.raise_for_status()
-                st.json(r.json())
+                res = r.json()
+                st.success(
+                    f"Exécution #{res.get('execution_id')} — {res.get('status')} "
+                    f"({res.get('intent')} · {res.get('governorate') or '—'})"
+                )
+                if res.get("final_recommendation"):
+                    st.write(res["final_recommendation"])
+                if res.get("tx_hash"):
+                    st.caption(
+                        f"tx_hash : `{res['tx_hash']}` · "
+                        f"vérifié on-chain : {res.get('is_verified_on_chain')}"
+                    )
+                with st.expander("Réponse JSON complète"):
+                    st.json(res)
                 st.cache_data.clear()
 
     st.markdown("---")
