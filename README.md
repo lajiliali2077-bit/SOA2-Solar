@@ -1,6 +1,8 @@
 # Rapport TRACK7 SolarSouk-STEG - WEEK 3
 
-**Rapport Week 1 : https://docs.google.com/document/d/19hsMd_d3huIhSc0m-YV214YjhwfgOZEejylqkyDge6k/edit?usp=sharing** · **Rapport Week 2 :** `README.md` de la branche `WEEK2-Build`
+**Rapport Week 1 : https://docs.google.com/document/d/19hsMd_d3huIhSc0m-YV214YjhwfgOZEejylqkyDge6k/edit?usp=sharing**
+
+**Rapport Week 2 : https://docs.google.com/document/d/18-YcGbNMvcsnZCtecL9I-uLF3qEXBgRv4iEamIIV43M/edit?usp=drive_link**
 
 > **Projet DS2 · SOA · Track 7 · 3 BI 1 · ISGT**
 > Plateforme de micro-réseau solaire pour fermes et PME en zones arides.
