@@ -247,13 +247,15 @@ Conventions :
 
 ### Décision : qui écrit quoi (arrêtée en Semaine 3, Rôle 1, accord du Rôle 5)
 
-| Table | Qui calcule | Qui écrit en base | État au 7 décembre |
+| Table | Qui calcule | Qui écrit en base | État au 8 décembre |
 |---|---|---|---|
 | `AnomalyAndForecastEvent` | Rôle 1 (règle feeder + IsolationForest) | Rôle 1 (`detect_anomalies`) | ✅ |
 | `AgentLoopExecution`, `PumpSchedule` | Rôle 4 | Rôle 4 (`run_agent`) | ✅ |
 | `OnChainZKReceipt` | Rôle 5 (`settle_on_chain` → `onchain_receipt`) | Rôle 4, `get_or_create` sur `tx_hash` | ✅ vérifié de bout en bout |
-| `NetMeteringSettlement` | Rôle 2 (`billing.py`, facture du nœud sur la période) | **Rôle 4**, `update_or_create` sur `(node, period_start, period_end)`, puis `zk_receipt` = le reçu | ⬜ à faire |
-| `CarbonCredit` | Rôle 5 (`prove_green_origin` → `carbon_credit`) | **Rôle 4**, `get_or_create(settlement=..., defaults=preuve["carbon_credit"])` | ⬜ à faire |
+| `NetMeteringSettlement` | Rôle 2 (`billing.py`, facture du nœud sur la période) | **Rôle 4**, `update_or_create` sur `(node, period_start, period_end)`, puis `zk_receipt` = le reçu | ✅ `write_settlement` (`agent/langgraph_agent.py`), montants par `billing.settlement_amounts` ; `PENDING` tant que `billing.period_is_complete` est faux |
+| `CarbonCredit` | Rôle 5 (`prove_green_origin` → `carbon_credit`) | **Rôle 4**, `get_or_create(settlement=..., defaults=preuve["carbon_credit"])` | ✅ `write_settlement` ; aucun crédit écrit si la preuve n’a pas de `carbon_credit` (stub) |
+
+Vérifié le 8 décembre sur `Alibranch` après la fusion de `mouin-final` (exécution réelle 15) : règlement TOZ-001 `PENDING` relié au reçu, crédit carbone 30 kWh × 0,468 = 14,04 kg, `verify_tx.py` 7/7.
 
 **Correspondance pour écrire les deux tables** (vérifiée sur le code au 7 décembre) :
 

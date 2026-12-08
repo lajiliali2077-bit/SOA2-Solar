@@ -10,9 +10,9 @@
 | **Projet** | SolarSouk-STEG (Track 7), plateforme de micro-réseau solaire pour fermes et PME |
 | **Cours** | SOA — DS2, Track 7 |
 | **Classe** | 3 BI 1 · ISGT |
-| **Période couverte** | Semaine 3 (sur 4), du 5 au 7 décembre 2026 |
+| **Période couverte** | Semaine 3 (sur 4), du 5 au 8 décembre 2026 |
 | **Équipe** | Ali Lajili (Rôle 1) · Mohamed Mahmoudi (Rôle 2) · Adem Ouerfelli (Rôle 3) · Mouin Ziadi (Rôle 4) · Mahdi Hamrouni (Rôle 5) |
-| **Branches Git** | Tout le travail des 5 rôles est réuni dans `Alibranch` (= `WEEK3-Build` + travail du Rôle 1), à fusionner dans la branche commune de test `testmain`, puis `main` après validation de l'équipe |
+| **Branches Git** | Tout le travail des 5 rôles est réuni dans `Alibranch` (= `WEEK3-Build` + travail du Rôle 1 + `mouin-final`, fusionnée le 8 décembre), à fusionner dans la branche commune de test `testmain`, puis `main` après validation de l'équipe |
 | **Énoncé officiel** | DS2 2026–2027 « TuniSovereign-AI », Chaouki Bayoudhi (ISG Tunis) |
 | **Remise et soutenances** | Remise le mardi 8 décembre 2026 (23 h 59) ; soutenances individuelles du 9 au 11 décembre |
 
@@ -27,7 +27,7 @@
 5. [Résultats de contrôle et tests](#5-résultats-de-contrôle-et-tests)
 6. [Couverture du barème](#6-couverture-du-barème)
 7. [Décisions, risques et dépendances](#7-décisions-risques-et-dépendances)
-8. [Travail restant avant la remise](#8-travail-restant-avant-la-remise)
+8. [Travail prévu en Semaine 4](#8-travail-prévu-en-semaine-4)
 9. [Justification des principaux choix techniques](#9-justification-des-principaux-choix-techniques)
 10. [Annexes](#annexes)
 
@@ -58,31 +58,34 @@ Un agent **LangGraph** orchestre les étapes 2 à 5 en appelant les outils du se
 
 ## 2. Résumé de la Semaine 3
 
-**Objectif de la semaine atteint : la chaîne complète a tourné de bout en bout**, de l’anomalie détectée au reçu on-chain écrit en base et vérifié indépendamment (7 décembre 2026).
+**Objectif de la semaine atteint : la chaîne complète a tourné de bout en bout**, de l’anomalie détectée au reçu on-chain écrit en base et vérifié indépendamment (7 décembre 2026), puis jusqu’au **règlement net-metering et au crédit carbone** écrits par l’agent (8 décembre).
 
 ```
 simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4 outils via MCP
 → pointe 98,3 % ramenée à 40,5 % → preuve Groth16 → transaction sur Anvil → OnChainZKReceipt → verify_tx 7/7
+→ NetMeteringSettlement (PENDING) + CarbonCredit (14,04 kg de CO₂)
 ```
 
 - **Rôle 1 :** test de bout en bout avec le vrai agent ; signature **HMAC** des paquets gRPC ; alerte **n8n** depuis la détection ; 46 nouveaux tests (détection, déclenchement, gRPC, seed, HMAC) ; Node et Anvil persistant dans Docker ; **UML** de classes, séquences et architecture ; intégration des branches.
 - **Rôle 2 :** points d’accès **`darja-intent`** (commande en darija → agent réel), **`zk-receipts`** et **`settlements`** ; visibilité REST alignée sur GraphQL (anomalies du membre, exécutions darija de l’auditeur) ; erreurs du Rôle 5 lisibles par l’agent via MCP ; 20 nouveaux tests.
 - **Rôle 3 :** GraphQL étendu (exécutions de l’agent, reçus, règlements, crédits carbone) avec prévention N+1 (27 tests) ; **dashboard à 6 onglets** ; **workflow n8n d’alerte Telegram** testé.
-- **Rôle 4 :** **agent réel** : graphe LangGraph (ReAct + Plan-and-Solve), optimiseur des pompes, passage par le serveur MCP, LLM Groq, entrée en **darija**, checkpointing PostgreSQL ; 52 tests.
+- **Rôle 4 :** **agent réel** : graphe LangGraph (ReAct + Plan-and-Solve), optimiseur des pompes, passage par le serveur MCP, LLM Groq, entrée en **darija**, checkpointing PostgreSQL ; **écriture du règlement net-metering et du crédit carbone** ; cas `ESCALATED` démontré ; 58 tests.
 - **Rôle 5 :** chaîne blockchain intégrée à l’agent : preuve, transaction et reçu vérifié écrits en base par l’agent.
 
-**Ce qui manque encore :** écriture de `NetMeteringSettlement` et `CarbonCredit` par l’agent ; branchement de la console du dashboard sur `darja-intent` ; temps réel (WebSockets/SSE) ; slides et vidéo.
+**Tests : 276 automatisés, 0 échec** (relancés le 8 décembre après la dernière fusion).
+
+**Ce qui manque encore (Semaine 4, § 8) :** branchement de la console du dashboard sur `darja-intent` ; exécutions darija visibles pour l’auditeur dans GraphQL ; temps réel (WebSockets/SSE) ; slides, vidéo et remise.
 
 ---
 
 ## 3. Avancement par rôle
 
-| Rôle | Fait en Semaine 3 | Reste avant la remise |
+| Rôle | Fait en Semaine 3 | Prévu en Semaine 4 |
 |---|---|---|
-| **1 — Ali** | Test de bout en bout avec l’agent réel et `TriggerUrgentAudit` ; HMAC gRPC ; alerte n8n ; tests de `detect_anomalies`, `agent_trigger`, serveur gRPC et seed ; Dockerfile (Node), Anvil `--state` ; `docs/uml.md` ; contrats et `.env.example` à jour ; décisions « qui écrit quoi » et facteur d’émission ; branches réunies dans `Alibranch` | Fusion dans `testmain` ; installation de zéro sur une seconde machine ; slides, vidéo, archive de remise |
-| **2 — Mohamed** | Routes REST restaurées après fusion ; `POST /api/v1/darja-intent/` (agent réel, contrôle du gouvernorat de l’auditeur) ; `GET /api/v1/zk-receipts/`, `/settlements/` et `/pump-schedules/` ; `settlement_amounts` pour le Rôle 4 ; `docs/api_rest.md` ; visibilité alignée sur GraphQL (`agent_runs_visible_to`, `receipts_visible_to`, `settlements_visible_to`) ; erreurs du Rôle 5 transmises en clair par MCP ; `docs/mcp_tools.md` à jour ; 27 tests | Captures de l’API ; segment de la vidéo |
-| **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; captures |
-| **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; 52 tests | Écrire `NetMeteringSettlement` et `CarbonCredit` ; démonstration `ESCALATED` pour la vidéo |
+| **1 — Ali** | Test de bout en bout avec l’agent réel et `TriggerUrgentAudit` ; HMAC gRPC ; alerte n8n ; tests de `detect_anomalies`, `agent_trigger`, serveur gRPC et seed ; Dockerfile (Node), Anvil `--state` ; `docs/uml.md` ; contrats et `.env.example` à jour ; décisions « qui écrit quoi » et facteur d’émission ; branches réunies dans `Alibranch`, dont `mouin-final` (vérifiée : 276 tests, exécution réelle jusqu’au crédit carbone) | Fusion dans `testmain` puis `main` ; installation de zéro sur une seconde machine ; `tx_hash` d’un reçu réutilisé dans `TriggerUrgentAudit` ; slides, vidéo, archive de remise |
+| **2 — Mohamed** | Routes REST restaurées après fusion ; `POST /api/v1/darja-intent/` (agent réel, contrôle du gouvernorat de l’auditeur) ; `GET /api/v1/zk-receipts/`, `/settlements/` et `/pump-schedules/` ; `settlement_amounts` pour le Rôle 4 ; `docs/api_rest.md` ; visibilité alignée sur GraphQL (`agent_runs_visible_to`, `receipts_visible_to`, `settlements_visible_to`) ; erreurs du Rôle 5 transmises en clair par MCP ; `docs/mcp_tools.md` à jour ; 27 tests | Captures de l’API ; segment de la vidéo ; *(secondaire)* validation d’un planning par l’auditeur, recalcul des règlements `PENDING`, tests du serveur MCP |
+| **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; temps réel (SSE ou WebSockets) ; captures |
+| **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; **`NetMeteringSettlement` et `CarbonCredit` écrits par l’agent** (`write_settlement`) ; cas `ESCALATED` démontré ; 58 tests | Enregistrer les cas `COMPLETED` et `ESCALATED` pour la vidéo ; captures ; préparation de la défense |
 | **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; cérémonie à plusieurs participants si le temps le permet |
 
 ---
@@ -202,7 +205,18 @@ Référence complète de l’API : `docs/api_rest.md`.
 | LLM Groq | Rédige le plan et l’explication ; ne décide rien ; une explication qui perd les chiffres calculés est rejetée ; sans clé, texte déterministe |
 | Darja (`DarjaDialectParserSkill`) | Arabizi, arabe et français ; intentions `SHIFT_PUMPS`, `OVERLOAD_ALERT`, `STATUS_QUERY` ; le LLM ne complète qu’avec des valeurs autorisées |
 | Checkpointing | `PostgresSaver` : état sauvegardé après chaque nœud (clé `thread_id`) ; `agent_history(thread_id)` pour rejouer |
-| Tests | 52 tests sans base ni réseau |
+| Règlement et crédit carbone (`write_settlement`) | Après le reçu on-chain, écrit `NetMeteringSettlement` et `CarbonCredit` (détail ci-dessous) |
+| Tests | 58 tests sans base ni réseau (dont 6 pour `write_settlement`, `agent/test_write_settlement.py`) |
+
+**Règlement net-metering et crédit carbone (8 décembre).** Après un reçu on-chain, la fonction `write_settlement` (`agent/langgraph_agent.py`) écrit, dans un point de sauvegarde de transaction :
+
+| Élément | Détail |
+|---|---|
+| `NetMeteringSettlement` | Une ligne par nœud et par période (`update_or_create` sur nœud + `period_start` + `period_end`, en UTC) : relancer l’agent sur la même période ne crée pas de doublon. Montants en millimes entiers calculés par `billing.settlement_amounts` (Rôle 2) ; l’agent ne refait aucun calcul de facture. La période est celle de la preuve ZK (créneau de pompage planifié) |
+| Statut | `PENDING` tant que `billing.period_is_complete` indique que les mesures de la période ne sont pas toutes arrivées (montants à 0) ; une exécution ultérieure sur la même période recalcule les montants et passe la ligne en `SETTLED` |
+| `CarbonCredit` | Valeurs `carbon_credit` renvoyées par la preuve ZK (Rôle 5) : kWh verts × facteur d’émission (0,468 kgCO₂/kWh) ; une ligne par règlement (`get_or_create`). Aucun crédit inventé si la preuve vient d’un stub |
+| Reçu réutilisé | Même période → même commitment → le reçu existant est réutilisé, et son `tx_hash` est recopié dans `parsed_intent_json` de la nouvelle exécution |
+| En cas d’erreur | L’exécution reste `COMPLETED` (le reçu est valide) et la recommandation l’indique : « Règlement net-metering non écrit (…) » |
 
 **Tests réels du Rôle 4.**
 
@@ -212,13 +226,17 @@ Référence complète de l’API : `docs/api_rest.md`.
 | « ya khouya fi Tozeur el pompe t9ass el courant fil lil, 7arrakha lil 9ayla » | `SHIFT_PUMPS` / `TOZEUR`, `COMPLETED` ; 6 skills dans l’ordre (darja, plan, prévision, optimiseur, preuve ZK, explication) |
 | « 7arrek el pompe TOZ-002 fi Tozeur lil 9ayla » | `COMPLETED`, confiance 0,9 ; 4 outils via MCP, aucun stub ; preuve Groth16 pour TOZ-002 ; transaction sur Anvil, `is_verified_on_chain = True` |
 | « chnowa el wadh3iya fi Tozeur tawa ? » | `STATUS_QUERY`, `COMPLETED` ; `checkpointer = postgres`, 7 sauvegardes (`parse_darja`, `plan`, `forecast`, `report_status`, `explain`…) |
+| « 7arrek el pompe TOZ-001 fi Tozeur lil 9ayla » (8 décembre, machine du Rôle 4) | `COMPLETED`, confiance 0,9 ; reçu au bloc 114, vérifié ; règlement TOZ-001 `PENDING` ; crédit carbone 30,0 kWh → 14,04 kg de CO₂ |
+| Même commande, après fusion sur `Alibranch` (8 décembre, machine du Rôle 1, exécution 15) | `COMPLETED`, confiance 0,9 ; 4 outils en `mode = mcp` ; reçu au bloc 2798 ; **règlement n° 8** TOZ-001 (09/12, 10 h–12 h UTC) `PENDING`, relié au reçu ; crédit carbone 14,04 kg ; `verify_tx.py` **7/7** ; règlement listé par `GET /api/v1/settlements/` |
+| « el pompe ma te5demch » (cas `ESCALATED`) | `ESCALATED`, confiance 0,2 : « Commande darija non comprise : le gouvernorat (…) n’a pas été reconnu. Transmise à un opérateur humain. » Aucun reçu ni règlement |
 
 **Difficultés et choix.**
 - Le graphe LangGraph est synchrone, le client MCP asynchrone : `agent/mcp_bridge.py` ouvre une session MCP dans un thread dédié, réutilisée pour tous les appels d’une exécution. Si le serveur ne répond pas, l’agent repasse en appel direct, et le mode (`mcp`, `direct`, `direct-secours`) est tracé.
 - Une erreur de preuve ou de blockchain ne fait plus échouer l’exécution : elle passe en `ESCALATED` avec la raison, et le planning reste enregistré pour l’auditeur.
 - Limite assumée de l’optimiseur : il suppose que la surcharge vient des pompes ; sinon il répond `feasible = false` et l’agent escalade.
-
-**Pas encore fait :** écriture de `NetMeteringSettlement` (calcul `billing.settlement_amounts`, Rôle 2) et de `CarbonCredit` (champs prêts dans le retour de `prove_green_origin`, Rôle 5) ; démonstration d’un cas `ESCALATED` pour la vidéo.
+- Le modèle Groq prévu (`llama-3.3-70b-versatile`) renvoyait 404 : passage à `openai/gpt-oss-20b`, réglable par `GROQ_MODEL`. Le LLM écrivait « 40,5 » au lieu de « 40.5 » et le garde-fou rejetait l’explication : les nombres sont normalisés avant la comparaison.
+- Deux versions de `billing.py` ont coexisté pendant la semaine : l’agent utilise `settlement_amounts` s’il existe, sinon il adapte `compute_bill` ; testé avec les deux.
+- Une table, un seul écrivain : l’agent écrit le règlement, mais le calcul reste au Rôle 2 (facture) et au Rôle 5 (carbone).
 
 ### 4.5 Rôle 5 — Mahdi : blockchain intégrée à l’agent
 
@@ -232,9 +250,9 @@ La vérification indépendante d’un `tx_hash` (`contracts/verify_tx.py`, Semai
 
 ## 5. Résultats de contrôle et tests
 
-### 5.1 Chaîne complète (Rôle 1, 7 décembre)
+### 5.1 Chaîne complète (Rôle 1, 7 et 8 décembre)
 
-Voir le tableau du § 4.1 : chaîne exécutée de bout en bout avec le vrai agent, transaction vérifiée 7 contrôles sur 7.
+Voir les tableaux des § 4.1 et 4.4 : chaîne exécutée de bout en bout avec le vrai agent, transaction vérifiée 7 contrôles sur 7, puis (8 décembre, après la fusion de `mouin-final`) règlement net-metering et crédit carbone écrits en base et lisibles par l’API REST.
 
 ### 5.2 Détection (inchangée, rejouée)
 
@@ -254,17 +272,17 @@ Voir le tableau du § 4.1 : chaîne exécutée de bout en bout avec le vrai agen
 | `agent/skills/test_irradiance_forecaster.py` | 1 | 12 | ✅ |
 | `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py`, **`test_api_week3.py`** | 2 | 10 + 17 + 16 + 18 + 24 | ✅ |
 | `test_graphql.py`, `test_graphql_week3.py`, `test_graphql_nplus1.py` | 3 | 27 | ✅ |
-| `test_pump_optimizer.py`, `test_darja_parser.py`, `test_langgraph_agent.py`, `test_mcp_bridge.py` | 4 | 52 | ✅ |
+| `test_pump_optimizer.py`, `test_darja_parser.py`, `test_langgraph_agent.py`, `test_mcp_bridge.py`, **`test_write_settlement.py`** | 4 | 52 + 6 = 58 | ✅ |
 | `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19 | ✅ |
 | `contracts/test_zk_pipeline.py` (dont 5 sur Anvil) | 5 | 16 | ✅ |
-| **Total** | | **270** | **270 réussis, 0 échec** |
+| **Total** | | **276** | **276 réussis, 0 échec** |
 
-Exécutés sur `Alibranch` (Windows, Python 3.14, PostgreSQL 16) :
-- `python manage.py test tunisovereign_core` : **164 tests** (Rôles 1, 2 et 3), relancés par le Rôle 2 le 7 décembre après ses derniers changements ; base de test créée puis supprimée (données de démo intactes) ;
-- tests sans base de l’agent, des skills et du HMAC : **71 tests**, relancés le 8 décembre (5 s) ;
-- `python -m unittest contracts.test_zk_pipeline` : 16 tests en 75 s ; `.\contracts\forge.ps1 test` : 19 tests (7 décembre).
+Toutes les suites ont été relancées le **8 décembre 2026** sur `Alibranch`, après la fusion de `mouin-final` (Windows, Python 3.14 ; PostgreSQL 16 et Anvil dans Docker) :
+- `python manage.py test tunisovereign_core` : **164 tests** en 113 s ; base de test créée puis supprimée (données de démo intactes) ;
+- tests sans base de l’agent, des skills et du HMAC : **77 tests** en 5 s ;
+- `.\contracts\forge.ps1 test` : **19 tests** ; `python -m unittest contracts.test_zk_pipeline` : **16 tests** en 71 s.
 
-En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 couvrent ce qui n’était vérifié qu’à la main en Semaine 2. Total : 134 tests en Semaine 2, 270 en Semaine 3.
+En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 couvrent ce qui n’était vérifié qu’à la main en Semaine 2. Total : 134 tests en Semaine 2, 276 en Semaine 3.
 
 ---
 
@@ -276,7 +294,7 @@ En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 co
 | Modèles, UML, authentification, rôles | 2,5 | 🟡 UML en cours | ✅ Modèles, JWT, permissions ; **UML de classes et de séquence** (`docs/uml.md`) |
 | Simulateur + ML | 2 | ✅ | ✅ Détection désormais couverte par des tests automatisés |
 | Agent, MCP, Skills | 4 | 🟡 | ✅ Agent LangGraph réel via MCP, checkpointing, Groq ; 4 skills réelles (prévision, optimiseur, preuve ZK, darja) |
-| Blockchain + ZK | 1,5 | ✅ | ✅ `tx_hash` écrit en base par l’agent, vérifié de bout en bout |
+| Blockchain + ZK | 1,5 | ✅ | ✅ `tx_hash` écrit en base par l’agent, vérifié de bout en bout ; règlement net-metering et crédit carbone écrits en base |
 | Dashboard, n8n, Docker, README | 1,5 | 🟡 | 🟡 Dashboard 6 onglets, n8n Telegram, Docker complet ; temps réel à faire |
 | Défense orale individuelle | 5 | 🟡 | 🟡 Journaux à jour ; questions de défense dans chaque `notes_roleN.md` |
 
@@ -299,43 +317,53 @@ En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 co
 
 | Risque | Parade |
 |---|---|
-| `NetMeteringSettlement` et `CarbonCredit` ne sont pas encore écrits | Rôle 4 (code d’exemple dans `contracts/ZK_DESIGN.md`, § 3) ; sinon onglets « crédits carbone » vides |
+| ~~`NetMeteringSettlement` et `CarbonCredit` ne sont pas encore écrits~~ | Résolu (Rôle 4, 8 décembre) : `write_settlement`, vérifié après fusion |
+| Un règlement reste `PENDING` (montants à 0) tant que les mesures de la période ne sont pas arrivées | Comportement voulu ; une nouvelle exécution sur la même période le passe en `SETTLED`. Le recalcul automatique est prévu en Semaine 4 (Rôle 2, secondaire) |
 | L’auditeur ne voit pas les exécutions lancées en darija (sans anomalie) dans GraphQL | Rôle 3 : filtrer aussi par `parsed_intent_json__governorate` |
 | ~~REST et GraphQL ne donnent pas les mêmes anomalies à un membre de coopérative~~ | Résolu (Rôle 2) : ses nœuds uniquement, des deux côtés |
 | La console du dashboard attend 30 s, l’agent environ 1 min | Rôle 3 : `DARJA_INTENT_URL=/api/v1/darja-intent/` et délai d’attente à 120 s |
-| `TriggerUrgentAudit` sur une période déjà réglée renvoie un `tx_hash` vide | Limite assumée : le reçu reste rattaché à la première exécution (lien OneToOne) |
+| `TriggerUrgentAudit` sur une période déjà réglée renvoie un `tx_hash` vide | Le reçu reste rattaché à la première exécution (lien OneToOne). L’agent recopie désormais ce `tx_hash` dans `parsed_intent_json` ; le serveur gRPC doit le lire (Rôle 1, Semaine 4) |
 | Quota gratuit Groq partagé | Sans réponse, l’agent garde son texte déterministe et termine normalement |
 | Données simulées | F1, pointe de Tozeur et crédits carbone sont mesurés sur nos propres données : à présenter comme une démonstration |
 
 ---
 
-## 8. Travail restant avant la remise
+## 8. Travail prévu en Semaine 4
+
+**Objectif de la semaine : finaliser, démontrer et défendre.** La chaîne complète fonctionne ; la Semaine 4 sert à combler les derniers écarts avec l’énoncé (console, temps réel), à stabiliser `main` et à produire les livrables (slides, vidéo, archive), puis à préparer les soutenances individuelles.
+
+**Déjà terminé en Semaine 3** (prévu au départ pour plus tard) : endpoints `darja-intent`, `zk-receipts`, `settlements` et `pump-schedules` (Rôle 2) ; écriture du règlement et du crédit carbone, cas `ESCALATED` démontré (Rôle 4) ; rejeu d’un `SHIFT_PUMPS` par l’API jusqu’au `tx_hash`, `verify_tx.py` 7/7 (Rôle 2).
 
 ### Toute l’équipe
-- [ ] Installation de zéro sur une seconde machine à partir de `testmain`, puis passage sur `main`.
-- [ ] Captures d’écran de sa partie ; segment de la vidéo ; relecture de son journal pour la défense.
+- [ ] Chaîne complète stable sur `main` : fusion `Alibranch` → `testmain` → `main`, installation de zéro sur une seconde machine.
+- [ ] Captures d’écran de sa partie ; segment de la vidéo ; relecture de son journal `docs/notes_roleN.md` et des questions de défense.
 
 ### Rôle 1 — Ali
-- [ ] Slides (`.pptx` et `.pdf`) à partir de `docs/uml.md` (exports Mermaid), des tableaux de ce README et des captures.
-- [ ] Vidéo (5 à 10 min) : flux gRPC, détection, boucle de l’agent, règlement on-chain, dashboard, alerte Telegram.
-- [ ] Archive de remise, objet `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
+- [ ] `TriggerUrgentAudit` : renvoyer le `tx_hash` d’un reçu réutilisé (lire `parsed_intent_json["tx_hash"]`), avec un test.
+- [ ] Démonstration de zéro : `docker compose down -v`, `up -d --build`, `run --rm simulate`, puis vérification des reçus et des règlements.
+- [ ] Slides (`.pptx` et `.pdf`) : UML de classes et de séquence et architecture (`docs/uml.md`), matrice des protocoles, tableaux de ce README, captures.
+- [ ] Vidéo (`.mp4`, 5 à 10 min) : flux gRPC signé, détection, boucle de l’agent avec les outils MCP, règlement on-chain et crédit carbone, dashboard, alerte Telegram.
+- [ ] Archive de remise (`.zip` ou `.rar`), objet `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]`.
 
 ### Rôle 2 — Mohamed
-- [x] `POST /api/v1/darja-intent/` (appelle `run_agent_from_text`), `GET /api/v1/zk-receipts/`, `GET /api/v1/settlements/`.
-- [x] Aligner `anomalies_visible_to` avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md`.
-- [x] Rejouer un `SHIFT_PUMPS` par l’API jusqu’au `tx_hash` : fait, `verify_tx.py` 7/7.
-- [ ] Captures de l’API pour les slides ; segment de la vidéo.
+- [ ] Captures de l’API pour les slides ; segment de la vidéo (`darja-intent` → `tx_hash`).
+- [ ] *(Secondaire)* Validation d’un planning par l’auditeur ; recalcul des règlements `PENDING` ; tests automatiques du serveur MCP ; `darja-intent` asynchrone ; limite de débit.
 
 ### Rôle 3 — Adem
-- [ ] Exécutions darija visibles pour l’auditeur ; `DARJA_INTENT_URL` ; captures des 6 onglets et de l’alerte Telegram.
-- [ ] *(Si le temps le permet)* temps réel (SSE ou WebSockets).
+- [ ] GraphQL : exécutions darija visibles pour l’auditeur (réutiliser `agent_runs_visible_to`), avec un test.
+- [ ] Console du dashboard branchée sur `darja-intent` : `DARJA_INTENT_URL=/api/v1/darja-intent/`, délai d’attente à 120 s.
+- [ ] Alerte Telegram testée de bout en bout depuis `agent_trigger.py` (pas seulement avec `curl`).
+- [ ] Temps réel (Django Channels : WebSockets ou SSE) : graphes de charge en direct.
+- [ ] Captures des 6 onglets et de l’alerte Telegram.
 
 ### Rôle 4 — Mouin
-- [ ] Écrire `NetMeteringSettlement` et `CarbonCredit` dans `run_agent`.
-- [ ] Démonstration d’un cas `ESCALATED` pour la vidéo.
+- [ ] Enregistrer pour la vidéo un cas `COMPLETED` (jusqu’au crédit carbone) et un cas `ESCALATED`.
+- [ ] Préparation de la défense : graphe, boucle d’auto-correction, rôle limité du LLM, pont MCP.
 
 ### Rôle 5 — Mahdi
-- [ ] Démonstration du règlement on-chain pour la vidéo ; partie blockchain et ZK des slides.
+- [ ] Démonstration du règlement on-chain pour la vidéo : preuve, transaction, tokens, vérification dans le dashboard.
+- [ ] Partie blockchain et ZK des slides, avec le tableau « ce qui est zero-knowledge et ce qui ne l’est pas ».
+- [ ] *(Si le temps le permet)* Cérémonie Groth16 à plusieurs participants ; émission de tokens par tranches ; séparation des clés.
 
 ---
 
@@ -351,6 +379,8 @@ En gras : nouveaux fichiers de la Semaine 3. Les 46 nouveaux tests du Rôle 1 co
 | Le LLM peut-il prendre une mauvaise décision ? | Non : seuil de 92 %, quota, nouvelles tentatives et escalade sont déterministes. Le LLM rédige seulement le plan et l’explication, contrôlée sur les chiffres. |
 | Pourquoi Anvil avec `--state` ? | Sans lui, la chaîne locale est vide après un redémarrage : les reçus en base ne seraient plus vérifiables pendant la démo. |
 | Pourquoi stocker l’argent en millimes entiers ? | Les entiers sont exacts ; les nombres à virgule s’arrondissent mal. |
+| Pourquoi un règlement `PENDING` à 0 millime ? | Le créneau de pompage prouvé est à venir : ses mesures n’existent pas encore. On écrit la ligne tout de suite (reliée au reçu), puis on la recalcule et la passe en `SETTLED` quand la période est complète, sans doublon. |
+| Pourquoi l’agent écrit-il le règlement sans le calculer ? | Une table, un seul écrivain : l’agent écrit, mais la facture vient de `billing.py` (Rôle 2) et le CO₂ de la preuve ZK (Rôle 5). Chacun reste responsable de son calcul. |
 | Votre preuve est-elle vraiment zero-knowledge ? | La preuve Groth16 oui ; mais le montant public de tokens permet de recalculer les kWh verts, et la cérémonie est locale (`contracts/ZK_DESIGN.md`, § 4). |
 
 ---
@@ -389,7 +419,7 @@ streamlit run dashboard/streamlit_command_center.py
 
 ```powershell
 cd backend; python manage.py test tunisovereign_core; cd ..
-python -m unittest agent.skills.test_irradiance_forecaster agent.skills.test_pump_optimizer agent.skills.test_darja_parser agent.test_langgraph_agent agent.test_mcp_bridge grpc_service.test_telemetry_hmac
+python -m unittest agent.skills.test_irradiance_forecaster agent.skills.test_pump_optimizer agent.skills.test_darja_parser agent.test_langgraph_agent agent.test_mcp_bridge agent.test_write_settlement grpc_service.test_telemetry_hmac
 python -m unittest contracts.test_zk_pipeline
 .\contracts\forge.ps1 test
 ```
@@ -404,7 +434,7 @@ python -m unittest contracts.test_zk_pipeline
 | `backend/tunisovereign_core/api_rest.py`, `billing.py`, `permissions.py` | API REST (dont `darja-intent`, `zk-receipts`, `settlements`), facture, permissions | Rôle 2 | ✅ |
 | `backend/tunisovereign_core/schema_graphql.py` | GraphQL | Rôle 3 | ✅ |
 | `grpc_service/`, `protos/`, `simulator/` | gRPC (HMAC), simulateur | Rôle 1 | ✅ |
-| `agent/langgraph_agent.py`, `agent/mcp_bridge.py`, `agent/llm.py` | Agent LangGraph, pont MCP, LLM | Rôle 4 | ✅ |
+| `agent/langgraph_agent.py`, `agent/mcp_bridge.py`, `agent/llm.py` | Agent LangGraph, pont MCP, LLM, écriture du règlement et du crédit carbone (`write_settlement`) | Rôle 4 | ✅ |
 | `agent/skills/` | Prévision (Rôle 1), optimiseur et darja (Rôle 4), preuve ZK (Rôle 5) | Rôles 1, 4, 5 | ✅ |
 | `mcp_server/` | Serveur SolarGridMCP | Rôle 2 | ✅ |
 | `contracts/` | Contrat, vérificateur, circuit ZK, client web3, vérification de `tx_hash` | Rôle 5 | ✅ |
@@ -430,11 +460,11 @@ python -m unittest contracts.test_zk_pipeline
 | Agent LangGraph cyclique (ReAct + Plan-and-Solve), checkpointing PostgreSQL, Groq ou Ollama | 4.1 | ✅ | Boucle d’auto-correction (3 tours), `PostgresSaver`, Groq |
 | Serveur MCP : au moins 2 ressources et 2 outils | 4.2 | ✅ | 2 ressources, 6 outils |
 | Au moins 3 classes Skill réutilisables, testées | 4.3 | ✅ | 4 skills (+ darja) |
-| Contrat Solidity déployé via Web3.py, `tx_hash` stocké dans Django | 5.1 | ✅ | Écrit par l’agent, vérifié de bout en bout |
+| Contrat Solidity déployé via Web3.py, `tx_hash` stocké dans Django | 5.1 | ✅ | Écrit par l’agent, vérifié de bout en bout ; règlement net-metering et crédit carbone reliés au reçu |
 | Preuve de conformité au quota sans fuite de données | 5.2 | ✅ | Groth16 ; limites documentées |
 | Dashboard : carte, graphes, trace de l’agent, console, vérificateur ; n8n | 6.1 | 🟡 | 6 onglets et n8n faits ; `darja-intent` livré, console à brancher (`DARJA_INTENT_URL`) ; graphes non temps réel |
 | `docker compose up` seul ; README d’architecture | 6.2 | 🟡 | Tous les services démarrent avec `up` ; données de démo par `run --rm simulate` ; architecture dans `docs/uml.md` |
-| Remise : code, slides, vidéo | § 7.1 | ⬜ | § 8 |
+| Remise : code, slides, vidéo | § 7.1 | ⬜ | Semaine 4 (§ 8) |
 
 ### Annexe D — Lexique
 

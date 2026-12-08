@@ -75,6 +75,13 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 
 ## Journal (le plus récent en haut)
 
+### Semaine 3 — Fusion de `mouin-final` et validation finale (2026-12-08, branche Alibranch)
+- Fait : fusion de `mouin-final` (Rôle 4) dans `Alibranch` (commit `15a138b`), sans conflit. Apporte `write_settlement` dans `agent/langgraph_agent.py` (écriture de `NetMeteringSettlement` et `CarbonCredit`), 6 tests (`agent/test_write_settlement.py`) et ses mises à jour de `docs/notes_role4.md` et `docs/READMEWEEK3.md`.
+- Revue du code fusionné : `write_settlement` utilise `billing.settlement_amounts` et `billing.period_is_complete` (présents dans `billing.py`), `update_or_create` sur `(node, period_start, period_end)`, `get_or_create` sur le crédit ; point de sauvegarde `transaction.atomic` (une erreur n'annule ni le planning ni le reçu).
+- Tests relancés (Docker Desktop, `db` et `anvil-blockchain`) : Django **164/164** ; sans base **77/77** (71 + 6 nouveaux) ; Foundry **19/19** ; `contracts.test_zk_pipeline` **16/16** en 71 s. **Total : 276 tests, 0 échec.**
+- Exécution réelle 15 : « 7arrek el pompe TOZ-001 fi Tozeur lil 9ayla » → `COMPLETED`, confiance 0,9, 0 nouvelle tentative, 4 outils en `mode = mcp`, `checkpointer = postgres`, Groq `openai/gpt-oss-20b` ; pointe 98,3 % → 40,5 % ; reçu au bloc 2798 ; **règlement n° 8** TOZ-001 (09/12 10 h–12 h UTC) `PENDING`, net 0 millime (mesures de la période pas encore arrivées), relié au reçu ; **crédit carbone 30 kWh × 0,468 = 14,04 kg**. `verify_tx.py` : 7 contrôles sur 7. `GET /api/v1/settlements/` en `auditeur_tozeur` : 200, règlement listé avec son `tx_hash`.
+- Reste (mon code) : `TriggerUrgentAudit` cherche le `tx_hash` par `OnChainZKReceipt.agent_execution` ; Mouin recopie désormais le `tx_hash` dans `parsed_intent_json["tx_hash"]`, que le serveur gRPC ne lit pas encore.
+
 ### Semaine 3 — Validation de la chaîne dans Docker (2026-12-07, branche Alibranch)
 - Fait : image reconstruite (Python + Node), `docker compose up -d` (tous les services en une commande), puis `docker compose run --rm simulate` : 33 600 paquets signés acceptés, 244 événements, agent `COMPLETED`, confiance 0,9, preuve ZK générée **dans le conteneur**.
 - Défaut 1 trouvé : dans Docker, le serveur MCP ne démarrait pas et l'agent repassait en appel direct (`mode = direct`). Cause : le client MCP stdio ne transmet au sous-processus que `PATH`, `HOME`... ; sans `DATABASE_URL`, Django s'arrête. Sous Windows le défaut était masqué parce que `settings.py` relit le `.env` à la racine, absent de l'image. Correctif d'une ligne dans `agent/mcp_bridge.py` (`env=dict(os.environ)`), signalé à Mouin. Après correction : les 4 outils en `mode = mcp` dans Docker.
@@ -221,15 +228,15 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 
 ## Points ouverts
 
-- ~~Qui écrit `NetMeteringSettlement` et `CarbonCredit` ?~~ Décidé (Semaine 3) : le Rôle 4, avec `billing.py` (Rôle 2) et `carbon_credit` (Rôle 5). **Écriture encore à faire par Mouin** : sans elle, règlements et crédits carbone restent vides dans GraphQL et le dashboard.
+- ~~Qui écrit `NetMeteringSettlement` et `CarbonCredit` ?~~ Décidé (Semaine 3) : le Rôle 4, avec `billing.py` (Rôle 2) et `carbon_credit` (Rôle 5). ~~Écriture encore à faire par Mouin~~ : faite (`write_settlement`, branche `mouin-final`, fusionnée et vérifiée le 8 décembre).
 - ~~Tarifs de seed : illustratifs, à signaler comme non officiels dans le README.~~ Résolu (Semaine 2).
 - ~~Facteur d'émission~~ : 0,468 kgCO₂/kWh retenu (Semaine 3), dans `.env.example` avec sa source. La page IEA d'origine reste à revérifier.
 - ~~`run_agent` doit renseigner `anomaly`~~ : vérifié sur une exécution réelle (Semaine 3).
 - ~~Contrat gRPC : flux client et HMAC~~ : flux client conforme ; HMAC implémenté et testé (Semaine 3).
 - Types d'anomalie de nœud : règles écrites d'après le simulateur ; à revoir si le simulateur change.
-- `TriggerUrgentAudit` sur une période déjà réglée : `tx_hash` vide (reçu rattaché à la première exécution). Amélioration possible : renvoyer le reçu existant du même commitment.
+- `TriggerUrgentAudit` sur une période déjà réglée : `tx_hash` vide (reçu rattaché à la première exécution). Amélioration possible : renvoyer le reçu existant du même commitment. Depuis le 8 décembre, l'agent recopie ce `tx_hash` dans `parsed_intent_json["tx_hash"]` : il reste à le lire dans `grpc_service/server.py` (Semaine 4).
 - Visibilité GraphQL (Rôle 3) : les exécutions lancées en darija n'ont pas d'anomalie, donc l'auditeur régional ne les voit pas (`visible_agent_runs` filtre par anomalie). Correction proposée à Adem : filtrer aussi par `parsed_intent_json__governorate`.
-- Incohérence REST / GraphQL pour `COOP_MEMBER` et les anomalies (Rôles 2 et 3) : à aligner.
+- ~~Incohérence REST / GraphQL pour `COOP_MEMBER` et les anomalies (Rôles 2 et 3)~~ : résolue par le Rôle 2 (Semaine 3), ses nœuds uniquement des deux côtés.
 
 ## À faire une fois, après récupération de la branche du Rôle 5
 - Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
