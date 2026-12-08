@@ -2,7 +2,7 @@
 # Usage, depuis la racine du dépôt :
 #   .\livrables\make_archive.ps1 -Section "3BI1" -Group "<numéro du groupe>"
 # Contenu : le code tel qu'il est dans le dossier de travail (fichiers suivis par git et nouveaux
-# fichiers non ignorés : .env, node_modules, .venv restent dehors), les slides, la vidéo si elle est là.
+# fichiers non ignorés : .env, node_modules, .venv restent dehors), les slides (PDF), la vidéo si elle est là.
 param(
     [Parameter(Mandatory = $true)][string]$Section,
     [Parameter(Mandatory = $true)][string]$Group,
@@ -29,7 +29,7 @@ try {
     }
 } finally { Pop-Location }
 
-foreach ($required in @("livrables\SolarSouk-STEG_Track7_slides.pptx", "livrables\SolarSouk-STEG_Track7_slides.pdf")) {
+foreach ($required in @("livrables\SolarSouk-STEG_Track7_slides.pdf")) {
     if (-not (Test-Path (Join-Path $dest $required))) { throw "Livrable manquant : $required" }
 }
 if (-not (Get-ChildItem (Join-Path $dest "livrables") -Filter *.mp4 -ErrorAction SilentlyContinue)) {

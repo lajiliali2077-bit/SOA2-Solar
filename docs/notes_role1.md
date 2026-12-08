@@ -82,7 +82,7 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - [x] **Installation de zéro sur une seconde machine** : refaite par le Rôle 5 sur sa machine (8 décembre), chaîne complète et 7/7.
 - [x] **README de la Semaine 4** : rédigé ; rapport de la Semaine 3 conservé dans `docs/README_WEEK3.md`.
 - [x] **README final** : description détaillée du projet (reprise du rapport de la Semaine 1), parties des Rôles 2 à 5 intégrées, 328 tests.
-- [ ] **Slides** : `.pptx` mis à jour (slides 17 et 18) ; PDF à réexporter depuis PowerPoint (pas de PowerPoint ni de LibreOffice sur ma machine).
+- [x] **Présentation finale en PDF seulement** (`livrables/SolarSouk-STEG_Track7_slides.pdf`, 22 slides) : SSE ajouté à la chaîne et à la matrice des protocoles, nouvelles slides « Supervision » (17) et « Alerte n8n → Telegram » (18), 328 tests, barème à jour. PDF rendu par LibreOffice dans un conteneur Docker temporaire ; le `.pptx` de travail est retiré du dépôt, `make_archive.ps1` n'exige plus que le PDF.
 - [ ] **README** : passer la vidéo et l'archive en ✅ après la remise.
 - [ ] **Préparation de la défense orale** : relire ce journal, répéter les réponses de « Pour la défense ».
 
@@ -96,7 +96,8 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - **Tests relancés** : Django **213** ; sans base **77** ; pipeline ZK **19** ; Foundry **19**. **Total : 328, 0 échec.**
 - **n8n** : workflow importé dans le n8n local ; n8n refuse l'activation sans l'identifiant « Telegram account ».
 - **Rapport** : § 1 du README complété par la description du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; `docs/README_WEEK3.md` restauré.
-- Non fait : vidéo ; export PDF des slides ; archive (numéro de groupe à confirmer) ; alerte Telegram de bout en bout.
+- Puis : présentation finale en PDF (22 slides) et `.pptx` retiré ; alerte Telegram vérifiée par le Rôle 3 (captures), message du workflow amélioré.
+- Non fait : vidéo ; archive (numéro de groupe à confirmer).
 
 ### Semaine 4 — `tx_hash` réutilisé, démo de zéro, slides, remise (2026-12-08, branche main)
 - **`TriggerUrgentAudit`** (`grpc_service/server.py`) : si aucun reçu n'est rattaché à l'exécution, le serveur lit le `tx_hash` que l'agent (Rôle 4) recopie dans `parsed_intent_json["tx_hash"]` quand il réutilise le reçu d'une période déjà réglée. Nouveau test `test_reused_receipt_tx_hash_is_read_from_parsed_intent` (deux exécutions, un seul reçu, même `tx_hash` renvoyé deux fois). `docs/uml.md` § 2 précisé.
@@ -283,7 +284,7 @@ Relancez avec docker compose up -d --build. La clé est partagée, donc on parta
 - `.env` partagé de l'équipe : ajouter `DASHBOARD_USER` et `DASHBOARD_PASSWORD` (voir `.env.example`) pour le dashboard lancé hors Docker ; dans Docker, une valeur par défaut existe désormais.
 - ~~Visibilité GraphQL (Rôle 3) : exécutions darija invisibles pour l'auditeur~~ : résolu par le Rôle 3 (Semaine 4), GraphQL utilise `agent_runs_visible_to` de `permissions.py`, avec tests.
 - ~~`darja-intent` renvoie `tx_hash: null` sur une période déjà réglée~~ : résolu (Semaine 4, finalisation), même lecture de `parsed_intent_json["tx_hash"]` que `TriggerUrgentAudit` ; correctif dans un fichier du Rôle 2 (`api_rest.py`), à signaler à Mohamed.
-- Alerte Telegram : workflow importé dans mon n8n, activation refusée (identifiant « Telegram account » absent) : Adem doit recréer l'identifiant sur la machine de la démo.
+- ~~Alerte Telegram de bout en bout~~ : vérifiée par le Rôle 3 (alertes n° 37 et 42 reçues le 8 décembre). Sur ma machine aussi depuis le 9 décembre : `workflows/configurer_telegram.ps1` (identifiant, workflow publié, essais LOW et CRITICAL), puis alerte réelle depuis le conteneur `web` acceptée par Telegram. À relancer après chaque `down -v`. Message du workflow amélioré (un champ par ligne, `parse_mode` HTML, sans pied de page n8n).
 - ~~Incohérence REST / GraphQL pour `COOP_MEMBER` et les anomalies (Rôles 2 et 3)~~ : résolue par le Rôle 2 (Semaine 3), ses nœuds uniquement des deux côtés.
 
 ## À faire une fois, après récupération de la branche du Rôle 5

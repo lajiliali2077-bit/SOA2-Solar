@@ -21,7 +21,7 @@
 | **Branches Git** | **Une branche par membre** : Rôle 1 `Alibranch` · Rôle 2 `Mohamed` · Rôle 3 `Adem` et `role3-graphql` · Rôle 4 `mouin-final` · Rôle 5 `hamrou`.<br>**Branche commune** : `testmain`, puis `main` après validation de l’équipe.<br>**Une branche par semaine** : `WEEK1-Build` · `WEEK2-Build` · `WEEK3-Build` · `WEEK4-Build_(same_as_main)` |
 | **Énoncé officiel** | DS2 2026–2027 « TuniSovereign-AI », Chaouki Bayoudhi (ISG Tunis) |
 | **Remise et soutenances** | Remise le mardi 8 décembre 2026 (23 h 59) ; soutenances individuelles du 9 au 11 décembre |
-| **Livrables** | Code (ce dépôt) · slides `livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf` · vidéo `.mp4` · archive `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]` |
+| **Livrables** | Code (ce dépôt) · présentation `livrables/SolarSouk-STEG_Track7_slides.pdf` (22 slides) · vidéo `.mp4` · archive `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]` |
 
 **Légende :** ✅ fait · 🟡 partiel · ⬜ à faire
 
@@ -258,13 +258,13 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 
 - **Rôle 1 :** `main` à jour (`Alibranch` → `testmain` → `main`) ; `TriggerUrgentAudit` renvoie le `tx_hash` d’un reçu réutilisé ; démonstration de zéro et défaut du dashboard dans Docker corrigé ; slides `.pptx` et `.pdf` ; captures ; script de la vidéo ; script de l’archive ; `.env` partagé complété.
 - **Rôle 2 :** 3 ressources MCP (exigence § 4.2 de l’énoncé) ; validation humaine des plannings (`approve` / `cancel`) ; `darja-intent` asynchrone (202 puis adresse d’état) avec limite de débit (10 commandes par minute, puis 429) ; gouvernorat obligatoire pour l’auditeur ; commande `refresh_settlements` ; audit final : portefeuille dans le JWT, `/api/v1/telemetry/`, matrice 401/403/200 sur tous les points d’accès ; 37 tests ; capture de l’API (`livrables/captures/role2_api_demo.txt`).
-- **Rôle 3 :** GraphQL branché sur les règles de `permissions.py` (exécutions darija et plannings visibles pour l’auditeur) ; **temps réel** par Server-Sent Events (`/api/v1/stream/events/`, filtré par rôle) et mode temps réel du dashboard ; console darija asynchrone (202, puis suivi jusqu’à 120 s) ; 10 tests.
+- **Rôle 3 :** GraphQL branché sur les règles de `permissions.py` (exécutions darija et plannings visibles pour l’auditeur) ; **temps réel** par Server-Sent Events (`/api/v1/stream/events/`, filtré par rôle) et mode temps réel du dashboard ; console darija asynchrone (202, puis suivi jusqu’à 120 s) ; 10 tests ; **alerte n8n → Telegram vérifiée de bout en bout** (bot « SolarSouk STEG Alerts »).
 - **Rôle 4 :** cas `COMPLETED` (jusqu’au règlement et au crédit carbone) et `ESCALATED` rejoués par l’API réelle et enregistrés (`livrables/captures/role4_agent_cases.txt`) ; préparation de la défense.
 - **Rôle 5 :** démonstration on-chain prête à filmer (`contracts/demo_onchain.py` : reçu de l'agent vérifié 7/7, fraude refusée par `InvalidProof` sans émission, nouvel essai sans double émission) ; slide 13 refaite (« ce qui est ZK et ce qui ne l'est pas ») et nouvelle slide 14 (règlement on-chain) ; réponse de défense sur la cérémonie locale ; 3 tests ; Foundry et pipeline ZK relancés.
 
 **Tests : 328 automatisés, 0 échec** (276 en Semaine 3, plus 52 en Semaine 4 ; détail au § 5.2), tous relancés le 8 décembre au soir sur le code final.
 
-**Reste à faire avant la remise (§ 8) :** enregistrement de la vidéo, export PDF des slides mises à jour, construction et envoi de l’archive ; alerte Telegram de bout en bout (Rôle 3).
+**Reste à faire avant la remise (§ 8) :** enregistrement de la vidéo, construction et envoi de l’archive.
 
 ---
 
@@ -274,7 +274,7 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 |---|---|---|
 | **1 — Ali** | Fusion dans `testmain` puis `main` ; `TriggerUrgentAudit` : `tx_hash` d’un reçu réutilisé (lu dans `parsed_intent_json`), avec un test ; démonstration de zéro dans Docker, vérifiée de la détection jusqu’à l’API REST ; correctif du mot de passe du dashboard dans `docker-compose.yml` ; slides (19, avec notes de l’orateur) ; captures du dashboard et diagrammes UML en PNG ; `livrables/script_video.md` ; `livrables/make_archive.ps1` ; `.env` partagé aligné sur `.env.example` | Enregistrer la vidéo avec l’équipe ; exporter le PDF des slides ; construire et envoyer l’archive |
 | **2 — Mohamed** | Ressources MCP (3) et tests du serveur MCP ; `approve` / `cancel` des plannings ; `darja-intent` asynchrone et limite de débit ; gouvernorat obligatoire pour l’auditeur ; `refresh_settlements` ; portefeuille dans le JWT ; `/api/v1/telemetry/` ; `test_api_matrix.py` ; client MCP de démonstration sur les vraies fonctions ; capture de l’API | Enregistrer sa voix sur le segment `darja-intent` → `tx_hash` |
-| **3 — Adem** | GraphQL sur `permissions.py` (exécutions darija et plannings visibles pour l’auditeur), 7 tests ; flux SSE `/api/v1/stream/events/` filtré par rôle, 3 tests ; dashboard : mode temps réel, console darija asynchrone (202 puis suivi jusqu’à 120 s, refus 403 affichés) | **Alerte Telegram de bout en bout** : identifiant Telegram à recréer dans n8n, workflow à activer (§ 7) ; capture de l’alerte ; voix sur son segment |
+| **3 — Adem** | GraphQL sur `permissions.py` (exécutions darija et plannings visibles pour l’auditeur), 7 tests ; flux SSE `/api/v1/stream/events/` filtré par rôle, 3 tests ; dashboard : mode temps réel, console darija asynchrone (202 puis suivi jusqu’à 120 s, refus 403 affichés) ; workflow n8n publié et alerte Telegram reçue (anomalies n° 37 et 42 de la démo) | Enregistrer sa voix sur son segment |
 | **4 — Mouin** | Cas `COMPLETED` et `ESCALATED` rejoués par l’API réelle et enregistrés (`role4_agent_cases.txt`) ; questions de défense (`notes_role4.md`) | Enregistrer sa voix sur le segment de l’agent |
 | **5 — Mahdi** | `contracts/demo_onchain.py` (`--latest` : reçu de l’agent, de la base jusqu’à la chaîne ; `--full` : fraude refusée, règlement, 7/7, nouvel essai) ; vérifié dans Docker de zéro ; slides 13 et 14, mise à jour des slides 17 et 18, PDF régénéré ; réponse sur la cérémonie locale (notes de la slide 13, `notes_role5.md`) ; 3 tests ; 19 Foundry + 19 Python relancés | Enregistrer sa voix sur le segment 5:00–6:15 |
 
@@ -313,7 +313,7 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 
 | Fichier | Contenu |
 |---|---|
-| `SolarSouk-STEG_Track7_slides.pptx` et `.pdf` | 19 slides avec notes de l’orateur (20 après l’ajout de la slide 14 par le Rôle 5, § 4.5) : problème, chaîne, rôles, architecture, matrice des protocoles, UML de classes, séquence, graphe de l’agent, ML (précision, rappel, F1), sécurité gRPC, résultats de la démonstration, blockchain et ZK, captures du dashboard, tests, barème, limites |
+| `SolarSouk-STEG_Track7_slides.pdf` | Présentation finale, 22 slides : problème, chaîne, rôles, architecture, matrice des protocoles (dont SSE), UML de classes, séquence, graphe de l’agent, ML (précision, rappel, F1), sécurité gRPC, démonstration de zéro, preuve ZK et règlement on-chain, dashboard, supervision (darija, validation humaine, temps réel), alerte n8n → Telegram, tests, barème, limites. Seul format conservé (le `.pptx` de travail a été retiré) |
 | `captures/` | 6 onglets du dashboard ; diagrammes UML rendus depuis `docs/uml.md` |
 | `script_video.md` | Déroulé de la vidéo (8 à 9 minutes) : segment et texte de chaque rôle, commandes prêtes à copier |
 | `make_archive.ps1` | Construit l’archive de remise : fichiers suivis par git et nouveaux fichiers non ignorés (jamais `.env`, `node_modules`, `.venv`), vérifie les slides, prévient si la vidéo manque. Essai à blanc : 127 fichiers, aucun secret |
@@ -331,7 +331,7 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 | Dernier commit du Rôle 2 | `client_example.py`, journal (« Incrément 5 ») et `docs/mcp_tools.md` repris de la branche `Mohamed` (le code de l’API était déjà fusionné) | — |
 | Captures | `role2_api_demo.txt` (JWT, filtrage par rôle, règlement et reçu, refus darija, mode asynchrone, `approve` / `cancel`) et `role4_agent_cases.txt` (`COMPLETED` et `ESCALATED`), obtenues par l’API réelle dans Docker | Voir `livrables/captures/` |
 | Tests | Toutes les suites relancées sur le code final | **328 / 328** (§ 5.2) |
-| n8n | Workflow importé dans le n8n local ; activation refusée par n8n : l’identifiant « Telegram account » n’existe pas sur cette machine | Reste au Rôle 3 (§ 7) |
+| n8n et Telegram | Message du workflow amélioré (`workflows/solarsouk_n8n_critical_alert.json`) : un champ par ligne, code du nœud ajouté, `parse_mode` HTML (le Markdown mangeait les `_` de `FEEDER_OVERLOAD`), sans pied de page n8n. Nouveau script `workflows/configurer_telegram.ps1` : identifiant « Telegram account », import et publication du workflow, essais LOW et CRITICAL | **Exécutable sur la machine du Rôle 1** : workflow publié, bot @solarsouk_bot ; alerte de test et alerte réelle envoyée depuis le conteneur `web` (`notify_n8n_critical`, anomalie n° 1, Feeder-TOZ-01) acceptées par Telegram |
 | Rapport | § 1 complété par la description détaillée du rapport de la Semaine 1 ; parties des Rôles 2 à 4 rédigées à partir des commits, du code et des captures ; rapport de la Semaine 3 restauré dans `docs/README_WEEK3.md` | — |
 
 ### 4.2 Rôle 2 — Mohamed : API REST, permissions, MCP
@@ -359,8 +359,8 @@ Tout le programme prévu au § 8 de la Semaine 3 est livré, plus un audit final
 | GraphQL : exécutions darija visibles pour l’auditeur | ✅ | `schema_graphql.py` réutilise les règles uniques de `permissions.py` (`agent_runs_visible_to`, `receipts_visible_to`, plannings) : l’auditeur voit les exécutions sans anomalie (darija) de son gouvernorat. `test_graphql_permissions.py` (7 tests) |
 | Console du dashboard branchée sur `darja-intent` | ✅ | Appel asynchrone (`?async=true`), puis suivi de l’adresse d’état jusqu’à 120 s avec barre de progression ; refus 403 et erreurs 400 affichés clairement |
 | **Temps réel** | ✅ | **Server-Sent Events** : `GET /api/v1/stream/events/` (`sse_realtime.py`), authentifié (JWT ou session), filtré par rôle : nombre d’anomalies et d’exécutions visibles, dernière anomalie, dernière exécution ; un événement `update` à chaque changement. Case « Mode temps réel (SSE) » du dashboard. `test_sse_realtime.py` (3 tests) |
-| Alerte Telegram de bout en bout depuis `agent_trigger.py` | ⬜ | Testée en Semaine 3 avec `curl` seulement. Le workflow est importé dans le n8n local, mais l’identifiant « Telegram account » doit être recréé (jeton du bot) pour l’activer |
-| Captures | 🟡 | 6 onglets du dashboard dans `livrables/captures/` ; capture de l’alerte Telegram à faire |
+| Alerte Telegram de bout en bout depuis `agent_trigger.py` | ✅ | Workflow `SolarSouk-STEG - Alerte CRITICAL Telegram` publié dans n8n (Webhook `POST /webhook/solarsouk-critical-alert` → `If` `severity == CRITICAL` → Telegram). Le 8 décembre, le bot « SolarSouk STEG Alerts » a reçu les alertes des anomalies n° 42 (21 h 31) et n° 37 (21 h 33, Feeder-TOZ-01, 97,3 %, celle de la démo), envoyées par `agent_trigger.py` ; l’alerte n° 999 est un essai manuel |
+| Captures | ✅ | 6 onglets du dashboard ; alertes reçues et workflow publié : `livrables/captures/role3_telegram_alertes.png` et `role3_n8n_workflow.png` |
 
 **Choix :** SSE plutôt que WebSockets (Django Channels) : le flux ne va que du serveur vers le navigateur, SSE passe par HTTP simple avec la même authentification que l’API, et fonctionne dans la vue Django synchrone. Le flux est borné (~30 s) pour ne pas bloquer un worker ; le dashboard Streamlit, qui ne garde pas de connexion ouverte, lit un instantané (`?once=1`) toutes les 3 s en mode temps réel.
 
@@ -404,7 +404,7 @@ Sorties complètes : `livrables/captures/role5_demo_latest.txt` et `role5_demo_f
 
 **Trouvé en testant.** Avec un CO₂ multiplié par 5, le contrat refusait par `BoundViolated` (borne publique quota × facteur, contrôlée avant la preuve), pas par la preuve. La démonstration double donc le CO₂ (sous la borne) pour montrer que c’est bien la preuve Groth16 qui refuse ; le script affiche la raison exacte du refus.
 
-**Slides** (`livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, 19 → 20 slides) :
+**Slides** (`livrables/SolarSouk-STEG_Track7_slides.pdf`, 19 → 20 slides ; 22 dans la présentation finale, où les slides des tests et du barème deviennent 19 et 20) :
 - **Slide 13** refaite : tableau Propriété / Statut / Pourquoi (green ≤ quota et montant de tokens **prouvés** ; kWh verts et sel **cachés** dans la preuve ; kWh verts **déductibles** des tokens publics ; nœud, période, quota, facteur **publics** ; cérémonie locale = **limite**). La première version classait la preuve parmi « ce qui reste privé » : elle est maintenant présentée comme ce qu’elle est, une propriété prouvée.
 - **Slide 14** (nouvelle) : « Règlement on-chain : le contrat ne croit que la preuve » (3 contrôles avant émission, idempotence, 0 token pour une preuve falsifiée, 38 tests).
 - **Slides 17 et 18** : 280 tests, barre du Rôle 5 à 38 ; ligne Blockchain + ZK du barème. Les numéros de page sont automatiques ; le script de la vidéo renvoie aux nouveaux numéros.
@@ -413,7 +413,7 @@ Sorties complètes : `livrables/captures/role5_demo_latest.txt` et `role5_demo_f
 
 **Tests.** 3 nouveaux tests dans `contracts/test_zk_pipeline.py` (démonstration complète sur Anvil, `tx_hash` inconnu jamais présenté comme vérifié, kWh verts déduits des tokens publics). Relancés le 8 décembre : pipeline ZK **19 / 19**, Foundry **19 / 19**.
 
-**Fichiers :** `contracts/demo_onchain.py` (nouveau), `contracts/test_zk_pipeline.py`, `livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, `livrables/script_video.md`, `livrables/captures/role5_demo_*.txt`, `docs/notes_role5.md`, `README.md`.
+**Fichiers :** `contracts/demo_onchain.py` (nouveau), `contracts/test_zk_pipeline.py`, `livrables/SolarSouk-STEG_Track7_slides.pdf`, `livrables/script_video.md`, `livrables/captures/role5_demo_*.txt`, `docs/notes_role5.md`, `README.md`.
 
 ---
 
@@ -446,7 +446,7 @@ Voir le § 4.1 : chaîne refaite de zéro dans Docker le 8 décembre, de la tél
 
 En gras : tests ajoutés en Semaine 4 (dont, dans `test_api_week3.py`, le test du reçu réutilisé par `darja-intent`, § 4.1).
 
-Tous relancés le **8 décembre 2026 au soir**, sur le code final (Windows, Python 3.14 ; PostgreSQL 16 et Anvil dans Docker) :
+Tous relancés le **9 décembre 2026**, sur le code final (Windows, Python 3.14 ; PostgreSQL 16 et Anvil dans Docker) :
 - `python manage.py test tunisovereign_core` : **213 tests**, OK ;
 - tests sans base de l’agent, des skills et du HMAC : **77 tests** en 6 s, OK ;
 - pipeline ZK : **19 tests** en 113 s, OK ; Foundry : **19 tests**, OK (dont le fuzz de 512 essais).
@@ -462,7 +462,7 @@ Tous relancés le **8 décembre 2026 au soir**, sur le code final (Windows, Pyth
 | Simulateur + ML | 2 | ✅ | ✅ Détection identique après une installation de zéro |
 | Agent, MCP, Skills | 4 | ✅ | ✅ Agent réel via MCP dans Docker ; **3 ressources** et 6 outils MCP ; cas `COMPLETED` et `ESCALATED` enregistrés |
 | Blockchain + ZK | 1,5 | ✅ | ✅ Reçu vérifié 7/7, règlement et crédit carbone lus par l’API REST ; démonstration on-chain (fraude refusée par la preuve, sans émission) ; slides 13 et 14 |
-| Dashboard, n8n, Docker, README | 1,5 | 🟡 | ✅ **Temps réel (SSE)**, console darija asynchrone, Docker vérifié de zéro, README final ; 🟡 alerte Telegram à réactiver sur la machine de la démo |
+| Dashboard, n8n, Docker, README | 1,5 | 🟡 | ✅ **Temps réel (SSE)**, console darija asynchrone, **alerte n8n → Telegram vérifiée**, Docker vérifié de zéro, README final |
 | Défense orale individuelle | 5 | 🟡 | 🟡 Slides avec notes de l’orateur ; questions de défense dans chaque `notes_roleN.md` |
 
 ---
@@ -491,7 +491,7 @@ Tous relancés le **8 décembre 2026 au soir**, sur le code final (Windows, Pyth
 | Risque | Parade |
 |---|---|
 | Vidéo pas encore enregistrée | Script prêt (`livrables/script_video.md`) ; l’archive prévient si le `.mp4` manque |
-| Alerte Telegram non vérifiée de bout en bout : sur la machine du Rôle 1, le workflow est importé mais n8n refuse de l’activer sans l’identifiant « Telegram account » | La détection n’est pas bloquée. Rôle 3 : recréer l’identifiant (jeton du bot), activer le workflow, lancer `run --rm simulate` et capturer l’alerte |
+| Alerte Telegram liée à l’identifiant du bot configuré dans n8n | Le jeton du bot n’est jamais dans le dépôt : sur une nouvelle machine (ou après `down -v`), lancer `.\workflows\configurer_telegram.ps1 -Token "<jeton du bot>"`, qui crée l’identifiant, publie le workflow et envoie une alerte de test. Sans lui, l’alerte est perdue mais la détection n’est pas bloquée |
 | Résultat asynchrone de `darja-intent` en cache mémoire | Perdu au redémarrage de `web` ; le client relance la commande. Redis serait nécessaire avec plusieurs processus |
 | Pas de `DataLoader` GraphQL | N+1 évité par préchargement ; à justifier à l’oral (vue synchrone) |
 | `docker compose down -v` efface aussi les données n8n | Réimporter le workflow et l’identifiant Telegram avant d’enregistrer (voir le script de la vidéo) |
@@ -505,8 +505,8 @@ Tous relancés le **8 décembre 2026 au soir**, sur le code final (Windows, Pyth
 | Livrable | Responsable | État |
 |---|---|---|
 | Code (dernières fusions des Rôles 2 à 5 et correctifs de la finalisation) | Tous | ✅ 328 tests, 0 échec ; à fusionner dans `main` après relecture |
-| Slides `.pptx` et `.pdf` (`livrables/`) | Rôle 1 (assemblage), chaque rôle pour sa partie | 🟡 20 slides ; `.pptx` à jour (slides 17 et 18 : 328 tests, temps réel) ; **PDF à réexporter** depuis PowerPoint |
-| Captures (`livrables/captures/`) | Rôle 1 (dashboard, UML, API, agent) ; Rôle 5 (démo on-chain) ; Rôle 3 (Telegram) | 🟡 tout sauf l’alerte Telegram |
+| Présentation `SolarSouk-STEG_Track7_slides.pdf` (`livrables/`) | Rôle 1 (assemblage), chaque rôle pour sa partie | ✅ 22 slides, à jour (328 tests, supervision, alerte Telegram) |
+| Captures (`livrables/captures/`) | Rôle 1 (dashboard, UML, API, agent) ; Rôle 5 (démo on-chain) ; Rôle 3 (Telegram, n8n) | ✅ |
 | Vidéo `.mp4`, 5 à 10 min | Tous, d’après `livrables/script_video.md` | ⬜ |
 | Archive de remise | Rôle 1 : `.\livrables\make_archive.ps1 -Section "3BI1" -Group "<numéro>"` | ⬜ après la vidéo |
 | Rapport de la Semaine 4 (ce README) | Rôle 1 (assemblage), parties de chaque rôle | ✅ |
@@ -563,7 +563,9 @@ docker compose up -d --build          # db, redis, anvil, init (migrations + see
 docker compose run --rm simulate      # 7 jours signés HMAC, détection, 1 exécution de l'agent réel
 ```
 
-Puis : API `http://localhost:8000/api/v1/`, GraphQL `http://localhost:8000/graphql/`, dashboard `http://localhost:8501`, n8n `http://localhost:5678` (importer `workflows/solarsouk_n8n_critical_alert.json`, ajouter l’identifiant Telegram, activer).
+Puis : API `http://localhost:8000/api/v1/`, GraphQL `http://localhost:8000/graphql/`, dashboard `http://localhost:8501`, n8n `http://localhost:5678`.
+
+**Alerte n8n → Telegram (une fois, et après chaque `down -v`)** : `.\workflows\configurer_telegram.ps1 -Token "<jeton du bot>"`. Le script crée l’identifiant « Telegram account » attendu par le workflow, importe et publie `workflows/solarsouk_n8n_critical_alert.json`, puis envoie une alerte LOW (filtrée) et une alerte CRITICAL de test ; code de sortie 1 si Telegram refuse (jeton invalide, destinataire sans `/start`).
 
 **Vérifier la chaîne (dans les conteneurs).**
 
@@ -623,7 +625,7 @@ python -m unittest contracts.test_zk_pipeline
 | `dashboard/` | `streamlit_command_center.py` (6 onglets, mode temps réel, console darija) ; `check_graphql.py` (page d’essai) | Rôle 3 | ✅ |
 | `workflows/` | `solarsouk_n8n_critical_alert.json` (alerte Telegram sur CRITICAL) | Rôle 3 | ✅ |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | Image (Python + Node), services, configuration | Rôle 1 | ✅ |
-| `livrables/` | Slides, captures (dashboard, UML, API, agent, démo on-chain), script de la vidéo, script de l’archive | Rôle 1 (assemblage), tous | 🟡 vidéo à ajouter, PDF à réexporter |
+| `livrables/` | Présentation PDF, captures (dashboard, UML, API, agent, démo on-chain), script de la vidéo, script de l’archive | Rôle 1 (assemblage), tous | 🟡 vidéo à ajouter |
 | `docs/` | `models.md`, `contrats_interfaces.md`, `api_rest.md`, `mcp_tools.md`, `uml.md`, `notes_role1.md` à `notes_role5.md`, `README_WEEK3.md` | Tous | ✅ |
 
 ### Annexe C — Conformité à l’énoncé officiel (Track 7)
@@ -645,9 +647,9 @@ python -m unittest contracts.test_zk_pipeline
 | Au moins 3 classes Skill réutilisables, testées | 4.3 | ✅ | 4 skills (+ darja) |
 | Contrat Solidity déployé via Web3.py, `tx_hash` stocké dans Django | 5.1 | ✅ | Déployé automatiquement sur un Anvil neuf ; vérifié 7/7 |
 | Preuve de conformité au quota sans fuite de données | 5.2 | ✅ | Groth16 ; limites documentées |
-| Dashboard : carte, graphes, trace de l’agent, console, vérificateur ; n8n | 6.1 | ✅ 🟡 | 6 onglets, mode temps réel (SSE), console darija asynchrone, vérification on-chain ; workflow n8n livré, alerte Telegram à réactiver sur la machine de la démo |
+| Dashboard : carte, graphes, trace de l’agent, console, vérificateur ; n8n | 6.1 | ✅ | 6 onglets, mode temps réel (SSE), console darija asynchrone, vérification on-chain ; workflow n8n et alerte Telegram vérifiés de bout en bout |
 | `docker compose up` seul ; README d’architecture | 6.2 | ✅ | Tous les services démarrent avec `up`, vérifié de zéro ; données de démo par `run --rm simulate` ; architecture dans `docs/uml.md` |
-| Remise : code, slides, vidéo | § 7.1 | 🟡 | Code prêt (328 tests) ; slides à réexporter en PDF ; vidéo et archive à faire (§ 8) |
+| Remise : code, slides, vidéo | § 7.1 | 🟡 | Code prêt (328 tests) ; présentation PDF finale ; vidéo et archive à faire (§ 8) |
 
 ### Annexe D — Lexique
 
