@@ -15,11 +15,14 @@ Les messages de suivi passent par logging, qui écrit sur stderr.
 
 Outils : get_feeder_status, get_cooperative_quota, forecast_peak_load,
 optimize_pump_schedule, prove_green_origin, settle_on_chain.
+Ressources (Semaine 4) : solargrid://network/feeders, solargrid://tariffs,
+solargrid://anomalies/critical/{governorate}.
 Tant qu'un coéquipier n'a pas poussé sa fonction, l'outil utilise un STUB
 (fausse réponse plausible, marquée "stub": True). Voir docs/mcp_tools.md.
 """
 import hashlib
 import importlib
+import json
 import logging
 import os
 import sys
@@ -41,7 +44,16 @@ django.setup()
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-from tunisovereign_core.models import CooperativeUnit, Feeder, TelemetryReading  # noqa: E402
+from django.db.models import Q  # noqa: E402
+
+from tunisovereign_core.models import (  # noqa: E402
+    AnomalyAndForecastEvent,
+    CooperativeUnit,
+    Feeder,
+    Governorate,
+    Tariff,
+    TelemetryReading,
+)
 
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[SolarGridMCP] %(message)s")
 log = logging.getLogger("solargrid")
@@ -226,6 +238,74 @@ def settle_on_chain(commitment_hash: str, public_inputs: dict[str, Any]) -> dict
     """Enregistre le commitment sur la blockchain pour le règlement net-metering et le token carbone (fonction du Rôle 5)."""
     fonction = _skill("contracts.web3_zk_client", "settle_on_chain", _stub_settle)
     return _call_with_clear_error("settle_on_chain", fonction, commitment_hash, public_inputs)
+
+
+# ---------------------------------------------------------------------------
+# Ressources (Semaine 4) : données de référence que l'agent LIT sans agir.
+# Un outil fait une action ou un calcul ; une ressource est un document consultable.
+# ---------------------------------------------------------------------------
+@mcp.resource(
+    "solargrid://network/feeders",
+    name="feeders",
+    description="Réseau : feeders (capacité, gouvernorat, seuil de 92 %) et leurs nœuds (pompe, puissance).",
+    mime_type="application/json",
+)
+def resource_feeders() -> str:
+    feeders = []
+    for feeder in Feeder.objects.order_by("name").prefetch_related("nodes"):
+        feeders.append({
+            "feeder_id": feeder.pk,
+            "name": feeder.name,
+            "governorate": feeder.governorate,
+            "capacity_kw": feeder.capacity_kw,
+            "overload_threshold_pct": OVERLOAD_PCT,
+            "nodes": [
+                {"node_code": n.node_code, "site_type": n.site_type, "has_pump": n.has_pump,
+                 "pump_rated_kw": n.pump_rated_kw, "installed_kwp": n.installed_kwp}
+                for n in sorted(feeder.nodes.all(), key=lambda n: n.node_code)
+            ],
+        })
+    return json.dumps({"feeders": feeders}, ensure_ascii=False)
+
+
+@mcp.resource(
+    "solargrid://tariffs",
+    name="tariffs",
+    description="Grille tarifaire net-metering en millimes/kWh (tranches en heure locale UTC+1 ; OFFPEAK passe minuit).",
+    mime_type="application/json",
+)
+def resource_tariffs() -> str:
+    tarifs = [
+        {"time_band": t.time_band, "start_hour": t.start_hour, "end_hour": t.end_hour,
+         "buy_price_millimes_kwh": t.buy_price_millimes_kwh, "sell_price_millimes_kwh": t.sell_price_millimes_kwh,
+         "valid_from": t.valid_from.isoformat(), "valid_to": t.valid_to.isoformat() if t.valid_to else None}
+        for t in Tariff.objects.order_by("valid_from", "start_hour")
+    ]
+    return json.dumps({"timezone_for_bands": "UTC+01:00", "tariffs": tarifs}, ensure_ascii=False)
+
+
+@mcp.resource(
+    "solargrid://anomalies/critical/{governorate}",
+    name="critical_anomalies",
+    description="Les 20 dernières anomalies CRITICAL d'un gouvernorat (TOZEUR, KEBILI, TATAOUINE, SFAX).",
+    mime_type="application/json",
+)
+def resource_critical_anomalies(governorate: str) -> str:
+    gov = governorate.upper()
+    if gov not in Governorate.values:
+        raise ValueError(f"Gouvernorat inconnu : {governorate!r} (valeurs : {', '.join(Governorate.values)})")
+    events = (
+        AnomalyAndForecastEvent.objects.filter(severity="CRITICAL")
+        .filter(Q(feeder__governorate=gov) | Q(node__feeder__governorate=gov))
+        .select_related("feeder", "node")
+        .order_by("-reading_timestamp", "-id")[:20]
+    )
+    return json.dumps({"governorate": gov, "anomalies": [
+        {"anomaly_id": e.pk, "anomaly_type": e.anomaly_type,
+         "feeder": e.feeder.name if e.feeder else None, "node_code": e.node.node_code if e.node else None,
+         "reading_timestamp": e.reading_timestamp.isoformat() if e.reading_timestamp else None}
+        for e in events
+    ]}, ensure_ascii=False)
 
 
 if __name__ == "__main__":
