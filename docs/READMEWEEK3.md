@@ -88,7 +88,7 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | **1 — Ali** | Test de bout en bout avec l’agent réel et `TriggerUrgentAudit` ; HMAC gRPC ; alerte n8n ; tests de `detect_anomalies`, `agent_trigger`, serveur gRPC et seed ; Dockerfile (Node), Anvil `--state` ; `docs/uml.md` ; contrats et `.env.example` à jour ; décisions « qui écrit quoi » et facteur d’émission ; branches réunies dans `Alibranch` | Fusion dans `testmain` ; installation de zéro sur une seconde machine ; slides, vidéo, archive de remise |
 | **2 — Mohamed** | Routes REST restaurées après fusion, `/graphql/` gardée sans CSRF ; notes des incréments 1 et 2 | `darja-intent` (appel de `run_agent_from_text`), `zk-receipts`, règlements ; alignement des permissions avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md` |
 | **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; captures |
-| **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; 52 tests | Écrire `NetMeteringSettlement` et `CarbonCredit` ; démonstration `ESCALATED` pour la vidéo |
+| **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; **`NetMeteringSettlement` et `CarbonCredit` écrits par l’agent** (branche `mouin-final`) ; cas `ESCALATED` démontré ; 52 tests + test réel de bout en bout le 8 décembre | Fusion de `mouin-final` dans `testmain` (Rôle 1) ; captures et segment vidéo ; préparation de la défense |
 | **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; cérémonie à plusieurs participants si le temps le permet |
 
 > 🖊️ **À compléter par chaque rôle** : mettre à jour sa ligne (colonnes « Fait » et « Reste ») à la fin de la Semaine 3.
@@ -173,7 +173,28 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | Checkpointing | `PostgresSaver` : état sauvegardé après chaque nœud (clé `thread_id`) ; `agent_history(thread_id)` pour rejouer |
 | Tests | 52 tests sans base ni réseau |
 
-> 🖊️ **À compléter par le Rôle 4** : écriture de `NetMeteringSettlement` et `CarbonCredit` (période, statut `PENDING` puis `SETTLED`, résultat réel), cas `ESCALATED` démontré, difficultés et choix.
+**Règlement net-metering et crédit carbone (8 décembre, branche `mouin-final`).** Après un reçu on-chain vérifié, la fonction `write_settlement` de `agent/langgraph_agent.py` écrit, dans une seule transaction :
+
+| Élément | Détail |
+|---|---|
+| `NetMeteringSettlement` | Une ligne par nœud et par période (`update_or_create` sur nœud + `period_start` + `period_end`, en UTC) : relancer l’agent sur la même période ne crée pas de doublon. Montants en millimes entiers calculés par `billing.settlement_amounts` (Rôle 2) ; l’agent ne refait aucun calcul de facture |
+| Statut | `PENDING` tant que `billing.period_is_complete` indique que les mesures de la période ne sont pas toutes arrivées (montants à 0) ; une exécution ultérieure sur la même période recalcule les montants et passe la ligne en `SETTLED` |
+| `CarbonCredit` | Valeurs `carbon_credit` renvoyées par la preuve ZK (Rôle 5) : kWh verts × facteur d’émission (0,468 kg CO2/kWh, `.env`) ; une ligne par règlement (`get_or_create`) |
+| Reçu réutilisé | Même période → même engagement ZK → le reçu existant est réutilisé (pas de doublon) et son `tx_hash` est recopié dans `parsed_intent_json` de la nouvelle exécution |
+| En cas d’erreur | Si l’écriture du règlement échoue, l’exécution reste `COMPLETED` (le reçu est valide) et la recommandation l’indique : « Règlement net-metering non écrit (…) » |
+
+**Résultat réel (8 décembre, 17 h 25, nouveau contrat `0xe7f1…0512`, `python manage.py shell`) :**
+
+| Test | Commande | Résultat |
+|---|---|---|
+| A — commande comprise | `run_agent_from_text("7arrek el pompe TOZ-001 fi Tozeur lil 9ayla")` | `COMPLETED`, confiance 0,9, 0 retry ; 2 pompes décalées, pointe prévue 98,3 % → 40,5 % (seuil 92 %) ; explication rédigée par Groq (`openai/gpt-oss-20b`) ; reçu `0xc68b21d8…` au bloc 114, vérifié ; règlement TOZ-001, période 2026-12-09 10:00 UTC, `PENDING`, net 0 millime ; crédit carbone 30,0 kWh → 14,04 kg CO2 évités |
+| B — cas `ESCALATED` | `run_agent_from_text("el pompe ma te5demch")` | `ESCALATED`, confiance 0,2 : « Commande darija non comprise : le gouvernorat (…) n’a pas été reconnu. Transmise à un opérateur humain. » Aucun reçu, aucun règlement écrit |
+
+**Difficultés et choix**
+- Le modèle Groq prévu (`llama-3.3-70b-versatile`) renvoyait 404 : passage à `openai/gpt-oss-20b` avec un raisonnement court ; le modèle se règle par `GROQ_MODEL`.
+- Le LLM écrivait « 40,5 » au lieu de « 40.5 » et le garde-fou rejetait l’explication : les nombres sont normalisés avant la comparaison.
+- Deux versions de `billing.py` coexistaient pendant la semaine : l’agent utilise `settlement_amounts` s’il existe, sinon il adapte `compute_bill` ; testé avec les deux.
+- Choix : le LLM rédige seulement ; le seuil de 92 %, les montants, les retries et l’escalade restent déterministes et testables. Une table, un seul écrivain : l’agent écrit le règlement mais le calcul reste au Rôle 2 (facture) et au Rôle 5 (carbone).
 
 ### 4.5 Rôle 5 — Mahdi : blockchain intégrée à l’agent
 
@@ -287,8 +308,8 @@ En gras : nouveaux fichiers de la Semaine 3 (Rôle 1). Les 46 nouveaux tests du 
 - [ ] *(Si le temps le permet)* temps réel (SSE ou WebSockets).
 
 ### Rôle 4 — Mouin
-- [ ] Écrire `NetMeteringSettlement` et `CarbonCredit` dans `run_agent`.
-- [ ] Démonstration d’un cas `ESCALATED` pour la vidéo.
+- [x] Écrire `NetMeteringSettlement` et `CarbonCredit` dans `run_agent` (branche `mouin-final`, à fusionner par le Rôle 1).
+- [x] Démonstration d’un cas `ESCALATED` (test B du § 4.4) ; reste à l’enregistrer pour la vidéo.
 
 ### Rôle 5 — Mahdi
 - [ ] Démonstration du règlement on-chain pour la vidéo ; partie blockchain et ZK des slides.
