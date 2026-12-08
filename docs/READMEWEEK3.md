@@ -88,7 +88,7 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | **1 — Ali** | Test de bout en bout avec l’agent réel et `TriggerUrgentAudit` ; HMAC gRPC ; alerte n8n ; tests de `detect_anomalies`, `agent_trigger`, serveur gRPC et seed ; Dockerfile (Node), Anvil `--state` ; `docs/uml.md` ; contrats et `.env.example` à jour ; décisions « qui écrit quoi » et facteur d’émission ; branches réunies dans `Alibranch` | Fusion dans `testmain` ; installation de zéro sur une seconde machine ; slides, vidéo, archive de remise |
 | **2 — Mohamed** | Routes REST restaurées après fusion, `/graphql/` gardée sans CSRF ; notes des incréments 1 et 2 | `darja-intent` (appel de `run_agent_from_text`), `zk-receipts`, règlements ; alignement des permissions avec GraphQL ; statuts « réel » dans `docs/mcp_tools.md` |
 | **3 — Adem** | Types GraphQL Semaine 3, prévention N+1, 27 tests ; dashboard 6 onglets ; workflow n8n Telegram (CRITICAL envoyé, LOW filtré) | Visibilité des exécutions darija pour l’auditeur ; branchement de `DARJA_INTENT_URL` ; captures |
-| **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; **`NetMeteringSettlement` et `CarbonCredit` écrits par l’agent** (branche `mouin-final`) ; cas `ESCALATED` démontré ; 52 tests + test réel de bout en bout le 8 décembre | Fusion de `mouin-final` dans `testmain` (Rôle 1) ; captures et segment vidéo ; préparation de la défense |
+| **4 — Mouin** | Optimiseur réel ; graphe LangGraph ; MCP ; Groq ; darija ; checkpointing ; reçu on-chain écrit en base ; **`NetMeteringSettlement` et `CarbonCredit` écrits par l’agent** (branche `mouin-final`) ; cas `ESCALATED` démontré ; 58 tests + test réel de bout en bout le 8 décembre | Fusion de `mouin-final` dans `testmain` (Rôle 1) ; captures et segment vidéo ; préparation de la défense |
 | **5 — Mahdi** | Intégration avec l’agent : preuve réelle, transaction et reçu vérifié | Démonstration on-chain pour la vidéo ; cérémonie à plusieurs participants si le temps le permet |
 
 > 🖊️ **À compléter par chaque rôle** : mettre à jour sa ligne (colonnes « Fait » et « Reste ») à la fin de la Semaine 3.
@@ -171,7 +171,7 @@ simulateur (signé HMAC) → gRPC → detect_anomalies → agent LangGraph → 4
 | LLM Groq | Rédige le plan et l’explication ; ne décide rien ; une explication qui perd les chiffres calculés est rejetée ; sans clé, texte déterministe |
 | Darja (`DarjaDialectParserSkill`) | Arabizi, arabe et français ; intentions `SHIFT_PUMPS`, `OVERLOAD_ALERT`, `STATUS_QUERY` ; le LLM ne complète qu’avec des valeurs autorisées |
 | Checkpointing | `PostgresSaver` : état sauvegardé après chaque nœud (clé `thread_id`) ; `agent_history(thread_id)` pour rejouer |
-| Tests | 52 tests sans base ni réseau |
+| Tests | 58 tests sans base ni réseau (dont 6 pour `write_settlement`, `agent/test_write_settlement.py`) |
 
 **Règlement net-metering et crédit carbone (8 décembre, branche `mouin-final`).** Après un reçu on-chain vérifié, la fonction `write_settlement` de `agent/langgraph_agent.py` écrit, dans une seule transaction :
 
@@ -230,7 +230,7 @@ Voir le tableau du § 4.1 : chaîne exécutée de bout en bout avec le vrai agen
 | `agent/skills/test_irradiance_forecaster.py` | 1 | 12 | ✅ |
 | `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py` | 2 | 10 + 17 + 16 + 15 | ✅ |
 | `test_graphql.py`, `test_graphql_week3.py`, `test_graphql_nplus1.py` | 3 | 27 | ✅ |
-| `test_pump_optimizer.py`, `test_darja_parser.py`, `test_langgraph_agent.py`, `test_mcp_bridge.py` | 4 | 52 | ✅ |
+| `test_pump_optimizer.py`, `test_darja_parser.py`, `test_langgraph_agent.py`, `test_mcp_bridge.py`, **`test_write_settlement.py`** | 4 | 52 + 6 = 58 | ✅ (8 décembre, `mouin-final`) |
 | `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19 | ✅ |
 | `contracts/test_zk_pipeline.py` (dont 5 sur Anvil) | 5 | 16 | ✅ |
 | **Total** | | **243** | **243 réussis, 0 échec** |

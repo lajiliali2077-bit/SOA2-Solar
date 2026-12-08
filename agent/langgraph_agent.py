@@ -19,14 +19,16 @@ Le graphe ne touche pas la base : les accès (lire l'anomalie, lire le quota) et
 coéquipiers lui sont passés dans `tools`. On peut donc le tester sans base (test_langgraph_agent.py).
 `run_agent` crée l'AgentLoopExecution liée à l'anomalie (RUNNING), exécute le graphe, puis
 enregistre le résultat : statut, retry_count, outils et skills utilisés, confiance, recommandation,
-plannings de pompes (PumpSchedule, PROPOSED) et reçu on-chain (OnChainZKReceipt).
+plannings de pompes (PumpSchedule, PROPOSED), reçu on-chain (OnChainZKReceipt), règlement net-metering
+(NetMeteringSettlement) et crédit carbone (CarbonCredit).
 
 Choix validés avec l'équipe (étape 4, voir docs/notes_role4.md) :
   - green_kwh = énergie de pompage déplacée vers le solaire (puissance x durée) ; quota_kwh =
     plafond quotidien de la coopérative du nœud (daily_quota_limit).
   - Une seule preuve par exécution (un reçu par exécution) : nœud de l'anomalie s'il est planifié,
     sinon la pompe la plus puissante.
-  - NetMeteringSettlement et CarbonCredit ne sont pas écrits ici (répartition entre rôles à valider).
+  - Après le reçu, write_settlement écrit NetMeteringSettlement (montants : billing.py, Rôle 2) et
+    CarbonCredit (valeurs de la preuve, Rôle 5) : décision d'équipe du 8 décembre.
 
 Appel des outils (étape 5) : par défaut, l'agent passe par le serveur MCP SolarGridMCP (Rôle 2), comme
 le demande l'énoncé (agent -> MCP -> skills). Si le serveur ne démarre pas ou cesse de répondre, il
