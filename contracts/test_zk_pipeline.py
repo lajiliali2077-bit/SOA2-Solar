@@ -211,6 +211,37 @@ class OnChainTests(unittest.TestCase):
         settle_on_chain(proof["commitment_hash"], dict(proof["public_inputs"], beneficiary=wallet))
         self.assertEqual(self.ledger.functions.balanceOf(wallet).call() - before, 2_340)
 
+    # --- Semaine 4 : script de démonstration de la vidéo (contracts/demo_onchain.py) ---------
+    def test_demo_full_every_step_checks(self):
+        from contracts import demo_onchain
+
+        demo_onchain.QUIET = True
+        start = datetime.fromisoformat(_random_period()[0])
+        result = demo_onchain.demo_full("TAT-001", 12.0, 50.0, start, 2)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["tamper_rejected"])          # CO2 doublé avec la même preuve
+        self.assertEqual(result["tamper_reason"], "InvalidProof")
+        self.assertTrue(result["tamper_minted_nothing"])
+        self.assertTrue(result["verification"]["is_verified"])
+        self.assertEqual(len(result["verification"]["checks"]), 7)
+        self.assertTrue(result["retry_idempotent"])
+        self.assertEqual(result["carbon_token"]["minted_g"], 5_616)  # 12 kWh x 0,468 kg/kWh
+
+    def test_demo_receipt_unknown_tx_is_not_ok(self):
+        from contracts import demo_onchain
+
+        demo_onchain.QUIET = True
+        self.assertFalse(demo_onchain.demo_receipt("0x" + "cd" * 32, None, None)["ok"])
+
+
+class DemoSummaryTests(unittest.TestCase):
+    def test_green_kwh_derivable_from_public_tokens(self):
+        from contracts import demo_onchain
+
+        demo_onchain.QUIET = True
+        # Démonstration du 8 décembre : 14 040 g de TSCO2 publics -> 30 kWh verts retrouvés (limite 1)
+        self.assertAlmostEqual(demo_onchain.zk_summary(14_040, 0.468)["green_kwh_derivable_kwh"], 30.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,49 @@
+
+=== 1. Preuve zero-knowledge (Groth16, circuit green_origin) ==============
+  Entrée secrète : 30.0 kWh verts pour TOZ-001, 2026-12-09T21:33:00Z → 2026-12-09T23:33:00Z
+  Preuve générée en 0.77 s ; commitment 0x17b166bd6c…22190da9c2
+  Signaux publics : co2 = 14040 g, quota = 120000 Wh, facteur = 468000 mg/kWh, nœud haché 0x202fa9f191…6182c297d1
+  green_kwh absent des entrées publiques : True
+  private_opening (green_wh, sel) reste chez le prouveur : jamais envoyé ni stocké
+
+=== 2. Tentative de fraude : CO2 doublé avec la même preuve ===============
+  Règlement refusé par le contrat : InvalidProof()
+  Aucun token émis : True
+
+=== 3. Règlement on-chain (TuniSovereignLedger.settleGreenOrigin) =========
+  tx_hash 0x78664a974bb3e0c66f67ea0e341a72277c1406283c6a6adf573c960350fcf453
+  Bloc 168, Foundry-Anvil-Local, contrat 0xe7f1725E77…90bb3F0512
+  Tokens TSCO2 émis : 14040 g = 14.04 kg de CO2 évité → 0xf39Fd6e51a…cffFb92266
+
+=== 4. Vérification indépendante (comme l'onglet « Transactions on-chain » du dashboard) 
+  [OK] Transaction réussie (status 1)
+  [OK] Envoyée au contrat TuniSovereignLedger
+  [OK] Événement GreenOriginSettled émis
+  [OK] Tokens TSCO2 émis = CO2 du règlement
+  [OK] Commitment toujours réglé dans le contrat
+  [OK] Preuve Groth16 revérifiée par le vérificateur on-chain
+  [OK] Commitment identique à celui attendu (base ou prouveur)
+  → 7 contrôle(s) sur 7 ; vérifié : OUI
+  Bloc 168 (1 confirmations), réseau Foundry-Anvil-Local, contrat 0xe7f1725E77…90bb3F0512
+  Tokens TSCO2 émis : 14040 g = 14.040 kg de CO2 évité
+  Quota public : 120.0 kWh ; facteur : 0.468 kg CO2/kWh ; bénéficiaire : 0xf39Fd6e51a…cffFb92266
+
+=== 5. Nouvel essai identique (nouvelle preuve, même commitment) ==========
+  already_settled = True, même tx_hash : True, aucune double émission : True
+
+=== 6. Ouverture sélective pour un auditeur (hors chaîne) =================
+  Valeur révélée 30.0 kWh ouvre le commitment : True
+  Valeur mensongère (+1 kWh) refusée : True
+
+=== 7. Production supérieure au quota =====================================
+  Refusée : green_kwh (121.0) dépasse quota_kwh (120.0) : preuve refusée (le circuit est de toute façon insatisfiable)
+
+=== Ce qui est zero-knowledge, et ce qui ne l'est pas =====================
+  Prouvé sans révéler green_kwh ni le sel : green ≤ quota, commitment bien formé, CO2 = green × facteur.
+  Limite 1 : le montant de tokens est public → green_kwh ≈ CO2 / facteur = 30.000 kWh (à ~2 Wh près).
+  Limite 2 : cérémonie Groth16 locale, un seul participant ("trusted_setup": "local-single-party").
+  Le nœud n'est qu'un pseudonyme (keccak du code, retrouvable parmi ~10 codes).
+
+  Registre : 3 règlement(s), 42120 g de TSCO2 en circulation
+
+=== Résultat : tout est vérifié ===========================================

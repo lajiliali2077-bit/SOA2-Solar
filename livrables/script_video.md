@@ -22,9 +22,10 @@ docker compose up -d --build           # 8 services : db, redis, anvil, init, we
 | 2:00–2:30 | 1 | Terminal : `python grpc_service/test_audit_client.py` (dans le conteneur `grpc`) | Audit urgent à la demande : TOZ-001 `COMPLETED` avec son `tx_hash` ; KEB-001 et XXX-999 refusés |
 | 2:30–4:00 | 4 | Dashboard, onglet « Agent » | Graphe LangGraph, 4 outils via MCP, pointe 98,3 % → 40,5 %, explication du LLM contrôlée ; montrer aussi un cas `ESCALATED` (« el pompe ma te5demch ») |
 | 4:00–5:00 | 2 | Requête `POST /api/v1/darja-intent/` (PowerShell, voir `docs/api_rest.md`), puis `GET /api/v1/settlements/` | Commande en darija → agent réel → `tx_hash` ; un auditeur d'un autre gouvernorat reçoit 403 |
-| 5:00–6:15 | 5 | `docker compose exec web python contracts/verify_tx.py 0x<tx_hash> --commitment 0x<commitment>`, puis onglet « Transactions on-chain » | Preuve Groth16 vérifiée par le contrat, 7 contrôles sur 7, tokens TSCO2 = 14 040 g ; ce qui est zero-knowledge et ce qui ne l'est pas |
+| 5:00–6:15 | 5 | `docker compose exec web python contracts/demo_onchain.py --latest` (reçu de l'agent : base, puis chaîne), puis onglet « Transactions on-chain », puis slide 13 | Ce que l'agent a écrit (reçu, règlement, crédit de 14,04 kg) ; vérification qui ne lit pas la base : preuve Groth16 revérifiée par le contrat, 7 contrôles sur 7, 14 040 g de TSCO2 ; ce qui est zero-knowledge et ce qui ne l'est pas (les 14 040 g publics redonnent 30 kWh) |
+| *(option, +30 s)* | 5 | `docker compose exec web python contracts/demo_onchain.py --full` | Fraude : CO₂ doublé avec la même preuve → `InvalidProof`, aucun token émis ; nouvel essai → même `tx_hash`, pas de double émission |
 | 6:15–7:30 | 3 | Onglets « Carte », « Charge d'un feeder », « Anomalies » ; changer de compte (membre, auditeur, admin) ; message Telegram reçu | GraphQL filtré par rôle ; seuil de 92 % ; alerte CRITICAL envoyée, LOW filtrée |
-| 7:30–8:30 | 1 | Slide 16 (277 tests), slide 17 (barème) | Tests rejoués, limites assumées, merci |
+| 7:30–8:30 | 1 | Slide 17 (280 tests), slide 18 (barème) | Tests rejoués, limites assumées, merci |
 
 ## Commandes prêtes à copier
 
@@ -33,6 +34,8 @@ docker compose run --rm simulate
 docker compose exec grpc python grpc_service/test_audit_client.py
 docker compose exec -w /app/backend web python manage.py shell -c "from tunisovereign_core.models import OnChainZKReceipt as R; [print(r.tx_hash, r.zk_commitment_hash) for r in R.objects.all()]"
 docker compose exec web python contracts/verify_tx.py 0x<tx_hash> --commitment 0x<commitment>
+docker compose exec web python contracts/demo_onchain.py --latest   # Rôle 5 : dernier reçu de l'agent, récit prêt à filmer
+docker compose exec web python contracts/demo_onchain.py --full     # Rôle 5 : fraude refusée, règlement, 7/7, nouvel essai
 ```
 
 Dans Git Bash, préfixer les commandes qui contiennent `-w /app/...` par `MSYS_NO_PATHCONV=1`.

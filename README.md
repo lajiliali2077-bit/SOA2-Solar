@@ -80,11 +80,11 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 - **Rôle 2 :** ✍️ *À compléter (Mohamed).*
 - **Rôle 3 :** ✍️ *À compléter (Adem).*
 - **Rôle 4 :** ✍️ *À compléter (Mouin).*
-- **Rôle 5 :** ✍️ *À compléter (Mahdi).*
+- **Rôle 5 :** démonstration on-chain prête à filmer (`contracts/demo_onchain.py` : reçu de l'agent vérifié 7/7, fraude refusée par `InvalidProof` sans émission, nouvel essai sans double émission) ; slide 13 refaite (« ce qui est ZK et ce qui ne l'est pas ») et nouvelle slide 14 (règlement on-chain) ; réponse de défense sur la cérémonie locale ; 3 tests ; Foundry et pipeline ZK relancés.
 
-**Tests : 277 automatisés, 0 échec** (276 en Semaine 3, plus le test du reçu réutilisé ; détail au § 5.2).
+**Tests : 280 automatisés, 0 échec** (276 en Semaine 3, plus le test du reçu réutilisé et 3 tests de la démonstration on-chain ; détail au § 5.2).
 
-**Reste à faire avant la remise (§ 8) :** enregistrement de la vidéo, construction de l’archive, parties des Rôles 2 à 5 de ce rapport.
+**Reste à faire avant la remise (§ 8) :** enregistrement de la vidéo, construction de l’archive, parties des Rôles 2 à 4 de ce rapport.
 
 ---
 
@@ -96,7 +96,7 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 | **2 — Mohamed** | ✍️ *À compléter* (prévu : captures de l’API, segment vidéo `darja-intent` → `tx_hash` ; secondaire : validation d’un planning, recalcul des règlements `PENDING`, tests du serveur MCP) | ✍️ |
 | **3 — Adem** | ✍️ *À compléter* (prévu : exécutions darija visibles pour l’auditeur dans GraphQL, console branchée sur `darja-intent` avec délai de 120 s, alerte Telegram de bout en bout, temps réel, captures) | ✍️ |
 | **4 — Mouin** | ✍️ *À compléter* (prévu : cas `COMPLETED` et `ESCALATED` enregistrés pour la vidéo, préparation de la défense) | ✍️ |
-| **5 — Mahdi** | ✍️ *À compléter* (prévu : démonstration on-chain pour la vidéo, partie blockchain et ZK des slides, réponse sur la cérémonie locale) | ✍️ |
+| **5 — Mahdi** | `contracts/demo_onchain.py` (`--latest` : reçu de l’agent, de la base jusqu’à la chaîne ; `--full` : fraude refusée, règlement, 7/7, nouvel essai) ; vérifié dans Docker de zéro ; slides 13 et 14, mise à jour des slides 17 et 18, PDF régénéré ; réponse sur la cérémonie locale (notes de la slide 13, `notes_role5.md`) ; 3 tests ; 19 Foundry + 19 Python relancés | Enregistrer sa voix sur le segment 5:00–6:15 |
 
 ---
 
@@ -133,7 +133,7 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 
 | Fichier | Contenu |
 |---|---|
-| `SolarSouk-STEG_Track7_slides.pptx` et `.pdf` | 19 slides avec notes de l’orateur : problème, chaîne, rôles, architecture, matrice des protocoles, UML de classes, séquence, graphe de l’agent, ML (précision, rappel, F1), sécurité gRPC, résultats de la démonstration, blockchain et ZK, captures du dashboard, tests, barème, limites |
+| `SolarSouk-STEG_Track7_slides.pptx` et `.pdf` | 19 slides avec notes de l’orateur (20 après l’ajout de la slide 14 par le Rôle 5, § 4.5) : problème, chaîne, rôles, architecture, matrice des protocoles, UML de classes, séquence, graphe de l’agent, ML (précision, rappel, F1), sécurité gRPC, résultats de la démonstration, blockchain et ZK, captures du dashboard, tests, barème, limites |
 | `captures/` | 6 onglets du dashboard ; diagrammes UML rendus depuis `docs/uml.md` |
 | `script_video.md` | Déroulé de la vidéo (8 à 9 minutes) : segment et texte de chaque rôle, commandes prêtes à copier |
 | `make_archive.ps1` | Construit l’archive de remise : fichiers suivis par git et nouveaux fichiers non ignorés (jamais `.env`, `node_modules`, `.venv`), vérifie les slides, prévient si la vidéo manque. Essai à blanc : 127 fichiers, aucun secret |
@@ -167,12 +167,37 @@ docker compose down -v → up -d --build (8 services) → run --rm simulate
 >
 > Le correctif gRPC du Rôle 1 (§ 4.1) utilise la clé `parsed_intent_json["tx_hash"]` écrite par l’agent : à mentionner si utile.
 
-### 4.5 Rôle 5 — Mahdi : blockchain et ZK
+### 4.5 Rôle 5 — Mahdi : démonstration on-chain, slides, défense
 
-> ✍️ **À compléter par Mahdi.** Prévu au § 8 de la Semaine 3 :
-> - [ ] Démonstration du règlement on-chain pour la vidéo : preuve, transaction, tokens, vérification dans le dashboard.
-> - [ ] Partie blockchain et ZK des slides, avec le tableau « ce qui est zero-knowledge et ce qui ne l’est pas » (une première version est dans la slide 13, à relire et compléter).
-> - [ ] Préparer la réponse de défense sur la cérémonie locale (pourquoi elle suffit pour la démonstration, et sa limite).
+**Démonstration pour la vidéo : `contracts/demo_onchain.py`.** Le script appelle les fonctions existantes (`prove_green_origin`, `settle_on_chain`, `verify_settlement_tx`, `verify_opening`) et raconte le résultat à l’écran. Il ne modifie ni le contrat, ni le circuit, ni les contrats d’interface.
+
+| Commande (dans Docker) | Ce qu’elle montre |
+|---|---|
+| `docker compose exec web python contracts/demo_onchain.py --latest` | Dernier reçu écrit par l’agent : ce que contient la base (exécution, reçu, règlement, crédit carbone, aucun secret stocké), puis la vérification sur la chaîne, sans lire la base (7 contrôles), puis ce qui est ZK et ce qui ne l’est pas |
+| `... demo_onchain.py --full` | Toute la chaîne du Rôle 5 sans l’agent : preuve ; **fraude** (CO₂ doublé avec la même preuve) refusée par `InvalidProof`, aucun token émis ; règlement ; 7/7 ; nouvel essai → même `tx_hash` ; ouverture sélective pour un auditeur ; green > quota refusé |
+| `... demo_onchain.py --tx 0x<tx_hash> --commitment 0x<commitment>` | La vérification d’un reçu précis ; option `--json` pour le rapport complet |
+
+**Vérifié dans Docker, de zéro** (8 décembre, base et Anvil neufs, puis `run --rm simulate`) :
+
+| Vérification | Résultat |
+|---|---|
+| `--latest` | Exécution 1 `COMPLETED`, TOZ-001 ; reçu au bloc 139 ; règlement n° 1 `PENDING` ; crédit 30 kWh × 0,468 = 14,04 kg ; aucun secret dans `public_inputs_json` ; **7 contrôles sur 7** ; 14 040 g de TSCO2 ; les tokens publics redonnent 30,000 kWh (limite 1, chiffrée) |
+| `--full` | Preuve en ~2 s ; CO₂ doublé → `InvalidProof()`, 0 token ; règlement de 14 040 g ; 7/7 ; nouvel essai → même `tx_hash`, pas de double émission ; ouverture sélective acceptée, valeur +1 kWh refusée ; 121 kWh pour un quota de 120 refusé |
+
+Sorties complètes : `livrables/captures/role5_demo_latest.txt` et `role5_demo_full.txt`. Le segment 5:00–6:15 de `livrables/script_video.md` utilise `--latest` (et `--full` en option).
+
+**Trouvé en testant.** Avec un CO₂ multiplié par 5, le contrat refusait par `BoundViolated` (borne publique quota × facteur, contrôlée avant la preuve), pas par la preuve. La démonstration double donc le CO₂ (sous la borne) pour montrer que c’est bien la preuve Groth16 qui refuse ; le script affiche la raison exacte du refus.
+
+**Slides** (`livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, 19 → 20 slides) :
+- **Slide 13** refaite : tableau Propriété / Statut / Pourquoi (green ≤ quota et montant de tokens **prouvés** ; kWh verts et sel **cachés** dans la preuve ; kWh verts **déductibles** des tokens publics ; nœud, période, quota, facteur **publics** ; cérémonie locale = **limite**). La première version classait la preuve parmi « ce qui reste privé » : elle est maintenant présentée comme ce qu’elle est, une propriété prouvée.
+- **Slide 14** (nouvelle) : « Règlement on-chain : le contrat ne croit que la preuve » (3 contrôles avant émission, idempotence, 0 token pour une preuve falsifiée, 38 tests).
+- **Slides 17 et 18** : 280 tests, barre du Rôle 5 à 38 ; ligne Blockchain + ZK du barème. Les numéros de page sont automatiques ; le script de la vidéo renvoie aux nouveaux numéros.
+
+**Réponse de défense sur la cérémonie locale** (notes de la slide 13 et `docs/notes_role5.md`) : la cérémonie ne change rien au caractère zero-knowledge ; elle protège contre la **fabrication** de fausses preuves par celui qui a généré les clés. Pour la démo, cela suffit : Anvil est local, les tokens n’ont pas de valeur, l’operator est le seul acteur de confiance, et le contrat borne de toute façon les tokens (CO₂ ≤ quota × facteur). En production : *Powers of Tau* public pour la phase 1, puis `snarkjs zkey contribute` par la STEG, les coopératives et l’auditeur ; un seul participant honnête suffit.
+
+**Tests.** 3 nouveaux tests dans `contracts/test_zk_pipeline.py` (démonstration complète sur Anvil, `tx_hash` inconnu jamais présenté comme vérifié, kWh verts déduits des tokens publics). Relancés le 8 décembre : pipeline ZK **19 / 19**, Foundry **19 / 19**.
+
+**Fichiers :** `contracts/demo_onchain.py` (nouveau), `contracts/test_zk_pipeline.py`, `livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, `livrables/script_video.md`, `livrables/captures/role5_demo_*.txt`, `docs/notes_role5.md`, `README.md`.
 
 ---
 
@@ -199,16 +224,16 @@ Voir le § 4.1 : chaîne refaite de zéro dans Docker le 8 décembre, de la tél
 | `test_auth.py`, `test_permissions.py`, `test_api_data.py`, `test_billing.py`, `test_api_week3.py` | 2 | 10 + 17 + 16 + 18 + 24 | ✅ |
 | `test_graphql.py`, `test_graphql_week3.py`, `test_graphql_nplus1.py` | 3 | 27 | ✅ |
 | `test_pump_optimizer.py`, `test_darja_parser.py`, `test_langgraph_agent.py`, `test_mcp_bridge.py`, `test_write_settlement.py` | 4 | 58 | ✅ |
-| `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19 | ✅ (Semaine 3) |
-| `contracts/test_zk_pipeline.py` (dont 5 sur Anvil) | 5 | 16 | ✅ (Semaine 3) |
-| **Total** | | **277** | **0 échec** |
+| `contracts/test/TuniSovereignLedger.t.sol` (Foundry) | 5 | 19 | ✅ (relancés en Semaine 4) |
+| `contracts/test_zk_pipeline.py` (dont 7 sur Anvil) | 5 | **19** | ✅ (relancés en Semaine 4) |
+| **Total** | | **280** | **0 échec** |
 
 Relancés le **8 décembre 2026** sur `main` (Windows, Python 3.14 ; PostgreSQL 16 et Anvil dans Docker) :
 - `python manage.py test tunisovereign_core` : **165 tests** en 89 s ;
 - tests sans base de l’agent, des skills et du HMAC : **77 tests** en 7 s ;
-- Foundry (19) et pipeline ZK (16) : non modifiés depuis la Semaine 3, résultats de la Semaine 3 repris.
+- Foundry : **19 tests** (Rôle 5, 8 décembre) ; pipeline ZK : **19 tests** en 167 s, dont les 3 nouveaux de la démonstration on-chain (Rôle 5, 8 décembre, Anvil).
 
-> ✍️ Rôles 2 à 5 : ajouter ici les tests écrits en Semaine 4, puis mettre à jour le total.
+> ✍️ Rôles 2 à 4 : ajouter ici les tests écrits en Semaine 4, puis mettre à jour le total.
 
 ---
 
@@ -220,7 +245,7 @@ Relancés le **8 décembre 2026** sur `main` (Windows, Python 3.14 ; PostgreSQL 
 | Modèles, UML, authentification, rôles | 2,5 | ✅ | ✅ UML repris dans les slides (classes, séquence, architecture, graphe de l’agent) |
 | Simulateur + ML | 2 | ✅ | ✅ Détection identique après une installation de zéro |
 | Agent, MCP, Skills | 4 | ✅ | ✅ Agent réel via MCP dans Docker, de zéro ; ✍️ cas enregistrés (Rôle 4) |
-| Blockchain + ZK | 1,5 | ✅ | ✅ Reçu vérifié 7/7, règlement et crédit carbone lus par l’API REST |
+| Blockchain + ZK | 1,5 | ✅ | ✅ Reçu vérifié 7/7, règlement et crédit carbone lus par l’API REST ; démonstration on-chain (fraude refusée par la preuve, sans émission) ; slides 13 et 14 |
 | Dashboard, n8n, Docker, README | 1,5 | 🟡 | 🟡 Docker vérifié de zéro, dashboard corrigé dans Docker, README de la Semaine 4 ; ✍️ temps réel et console (Rôle 3) |
 | Défense orale individuelle | 5 | 🟡 | 🟡 Slides avec notes de l’orateur ; questions de défense dans chaque `notes_roleN.md` |
 
@@ -236,7 +261,9 @@ Relancés le **8 décembre 2026** sur `main` (Windows, Python 3.14 ; PostgreSQL 
 | **Mot de passe du dashboard dans Docker** | Valeur par défaut dans `docker-compose.yml` (celle des comptes du seed) : un `.env` incomplet n’arrête plus la démonstration |
 | **Données de démonstration hors de `up`** | `docker compose up` démarre tous les services ; les données viennent de `run --rm simulate`, qui lance l’agent réel (~1 min, une transaction). On évite ainsi une transaction à chaque démarrage |
 | **Slides générées depuis le dépôt** | Diagrammes rendus depuis le Mermaid de `docs/uml.md`, captures prises sur la démonstration de zéro : les slides montrent l’état réel de `main` |
-| ✍️ *Décisions des Rôles 2 à 5* | *À compléter* |
+| **Démonstration on-chain par script** | `demo_onchain.py` plutôt que le JSON brut de `verify_tx.py` : lisible à l’écran, montre aussi la base, la fraude refusée et la limite ZK. Aucun changement du contrat ni du circuit avant la remise |
+| **Fraude montrée : CO₂ doublé** | Sous la borne publique quota × facteur, c’est la preuve Groth16 qui refuse (`InvalidProof`) ; au-delà, c’est la borne (`BoundViolated`). Les deux refus sont présentés comme deux barrières |
+| ✍️ *Décisions des Rôles 2 à 4* | *À compléter* |
 
 **Risques et limites**
 
@@ -247,7 +274,7 @@ Relancés le **8 décembre 2026** sur `main` (Windows, Python 3.14 ; PostgreSQL 
 | La console du dashboard attend 30 s, l’agent répond en 20 s à 1 min | ✍️ Rôle 3 : délai à 120 s |
 | Temps réel (WebSockets ou SSE) non fait | ✍️ Rôle 3 |
 | `docker compose down -v` efface aussi les données n8n | Réimporter le workflow et l’identifiant Telegram avant d’enregistrer (voir le script de la vidéo) |
-| Installation de zéro vérifiée sur une seule machine | À refaire sur une seconde machine avant les soutenances |
+| Installation de zéro vérifiée sur une seule machine | Refaite sur la machine du Rôle 5 (8 décembre) : chaîne complète et 7/7. Un PostgreSQL Windows qui occupe déjà le port 5432 empêche `db` de démarrer : arrêter ce service, ou exposer `db` sur un autre port par un fichier d’override |
 | Données simulées | F1, pointe de Tozeur et crédits carbone sont mesurés sur nos propres données : à présenter comme une démonstration |
 
 ---
@@ -257,11 +284,11 @@ Relancés le **8 décembre 2026** sur `main` (Windows, Python 3.14 ; PostgreSQL 
 | Livrable | Responsable | État |
 |---|---|---|
 | Code sur `main` (copie `WEEK4-Build_(same_as_main)`) | Tous | ✅ ; ✍️ derniers ajouts des Rôles 2 à 5 |
-| Slides `.pptx` et `.pdf` (`livrables/`) | Rôle 1 (assemblage), chaque rôle pour sa partie | ✅ première version ; ✍️ relecture de chaque rôle |
-| Captures (`livrables/captures/`) | Rôle 1 (dashboard, UML) ; ✍️ API (Rôle 2), Telegram (Rôle 3) | 🟡 |
+| Slides `.pptx` et `.pdf` (`livrables/`) | Rôle 1 (assemblage), chaque rôle pour sa partie | ✅ 20 slides ; Rôle 5 : slides 13 et 14 faites ; ✍️ relecture des Rôles 2 à 4 |
+| Captures (`livrables/captures/`) | Rôle 1 (dashboard, UML) ; Rôle 5 (sorties de la démo on-chain) ; ✍️ API (Rôle 2), Telegram (Rôle 3) | 🟡 |
 | Vidéo `.mp4`, 5 à 10 min | Tous, d’après `livrables/script_video.md` | ⬜ |
 | Archive de remise | Rôle 1 : `.\livrables\make_archive.ps1 -Section "<section>" -Group "<numéro>"` | ⬜ après la vidéo |
-| Rapport de la Semaine 4 (ce README) | Rôle 1 ; ✍️ § 2 à 4 et 7 pour les Rôles 2 à 5 | 🟡 |
+| Rapport de la Semaine 4 (ce README) | Rôle 1 ; Rôle 5 fait ; ✍️ § 2 à 4 et 7 pour les Rôles 2 à 4 | 🟡 |
 
 **Objet du message de remise :** `[DS22026-2027-Track#7]SolarSouk-STEG-[Section]-[GroupNumber&Members]` (affiché par `make_archive.ps1`).
 
@@ -286,7 +313,10 @@ Relancés le **8 décembre 2026** sur `main` (Windows, Python 3.14 ; PostgreSQL 
 | Pourquoi `TriggerUrgentAudit` lit-il `parsed_intent_json` ? | Le reçu reste lié à sa première exécution (OneToOne) et le contrat refuse un second règlement de la même période ; l’agent recopie le `tx_hash` dans la nouvelle exécution, et l’auditeur obtient toujours la preuve on-chain. |
 | Pourquoi refaire la démonstration avec `down -v` ? | Pour que la base et la blockchain repartent ensemble : un reçu d’une ancienne chaîne serait « Non vérifiable ». Cela a aussi révélé le défaut du mot de passe du dashboard, corrigé avant la remise. |
 | Votre preuve est-elle vraiment zero-knowledge ? | La preuve Groth16 oui ; mais le montant public de tokens permet de recalculer les kWh verts, et la cérémonie est locale (`contracts/ZK_DESIGN.md`, § 4). |
-| ✍️ *Questions propres aux Rôles 2 à 5* | *À compléter* |
+| Pourquoi pas de cérémonie à plusieurs participants ? | La cérémonie ne touche pas au zero-knowledge, elle empêche de forger des preuves. Sur Anvil, sans valeur réelle et avec un operator unique de confiance, une cérémonie locale suffit ; le contrat borne de toute façon les tokens. En production : *Powers of Tau* public et contributions de la STEG, des coopératives et de l’auditeur (un seul honnête suffit). |
+| Que se passe-t-il si on gonfle les crédits carbone ? | Au-delà de quota × facteur : `BoundViolated`. En dessous : le CO₂ est un signal public de la preuve, la changer l’invalide (`InvalidProof`). Aucun token n’est émis ; montré par `demo_onchain.py --full`. |
+| Comment le dashboard sait-il qu’un reçu est vrai ? | `verify_tx.py` relit la transaction sur la chaîne, en extrait la preuve et la fait revérifier par le vérificateur du contrat (appel en lecture) : 7 contrôles, sans faire confiance à la base. |
+| ✍️ *Questions propres aux Rôles 2 à 4* | *À compléter* |
 
 ---
 
@@ -311,6 +341,8 @@ Puis : API `http://localhost:8000/api/v1/`, GraphQL `http://localhost:8000/graph
 ```bash
 docker compose exec grpc python grpc_service/test_audit_client.py                        # TriggerUrgentAudit
 docker compose exec web python contracts/verify_tx.py 0x<tx_hash> --commitment 0x<commitment>
+docker compose exec web python contracts/demo_onchain.py --latest                         # Rôle 5 : dernier reçu de l'agent, base puis chaîne
+docker compose exec web python contracts/demo_onchain.py --full                           # Rôle 5 : fraude refusée, règlement, 7/7, nouvel essai
 ```
 
 Sous Git Bash, préfixer par `MSYS_NO_PATHCONV=1` les commandes qui contiennent un chemin `/app/...`.
@@ -358,7 +390,7 @@ python -m unittest contracts.test_zk_pipeline
 | `agent/langgraph_agent.py`, `agent/mcp_bridge.py`, `agent/llm.py` | Agent LangGraph, pont MCP, LLM, règlement et crédit carbone | Rôle 4 | ✅ ✍️ |
 | `agent/skills/` | Prévision (Rôle 1), optimiseur et darja (Rôle 4), preuve ZK (Rôle 5) | Rôles 1, 4, 5 | ✅ |
 | `mcp_server/` | Serveur SolarGridMCP | Rôle 2 | ✅ ✍️ |
-| `contracts/` | Contrat, vérificateur, circuit ZK, client web3, vérification de `tx_hash` | Rôle 5 | ✅ ✍️ |
+| `contracts/` | Contrat, vérificateur, circuit ZK, client web3, vérification de `tx_hash`, démonstration on-chain (`demo_onchain.py`) | Rôle 5 | ✅ |
 | `dashboard/` | `streamlit_command_center.py` (6 onglets) ; `check_graphql.py` (page d’essai) | Rôle 3 | ✅ ✍️ |
 | `workflows/` | `solarsouk_n8n_critical_alert.json` (alerte Telegram sur CRITICAL) | Rôle 3 | ✅ |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | Image (Python + Node), services, configuration | Rôle 1 | ✅ |
