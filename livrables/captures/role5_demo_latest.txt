@@ -1,0 +1,27 @@
+
+=== 1. Ce que l'agent a écrit en base (PostgreSQL) ========================
+  Exécution de l'agent : 1 [COMPLETED] ; nœud TOZ-001 ; 2026-12-09T10:00:00+00:00 → 2026-12-09T12:00:00+00:00
+  Reçu : tx_hash 0x173927f2e2…aef964da32, bloc 139, Foundry-Anvil-Local
+  Commitment : 0x0daa7129b1…5394652954
+  Règlement net-metering : n° 1 PENDING, net 0 millimes
+  Crédit carbone : 30.0 kWh × 0.468 = 14.04 kg CO2
+  Secret (sel, green_wh brut) stocké dans public_inputs_json : non
+
+=== 2. Vérification indépendante sur la chaîne (ne lit pas la base) =======
+  [OK] Transaction réussie (status 1)
+  [OK] Envoyée au contrat TuniSovereignLedger
+  [OK] Événement GreenOriginSettled émis
+  [OK] Tokens TSCO2 émis = CO2 du règlement
+  [OK] Commitment toujours réglé dans le contrat
+  [OK] Preuve Groth16 revérifiée par le vérificateur on-chain
+  [OK] Commitment identique à celui attendu (base ou prouveur)
+  → 7 contrôle(s) sur 7 ; vérifié : OUI
+  Bloc 139 (27 confirmations), réseau Foundry-Anvil-Local, contrat 0xe7f1725E77…90bb3F0512
+  Tokens TSCO2 émis : 14040 g = 14.040 kg de CO2 évité
+  Quota public : 400.0 kWh ; facteur : 0.468 kg CO2/kWh ; bénéficiaire : 0xf39Fd6e51a…cffFb92266
+
+=== Ce qui est zero-knowledge, et ce qui ne l'est pas =====================
+  Prouvé sans révéler green_kwh ni le sel : green ≤ quota, commitment bien formé, CO2 = green × facteur.
+  Limite 1 : le montant de tokens est public → green_kwh ≈ CO2 / facteur = 30.000 kWh (à ~2 Wh près).
+  Limite 2 : cérémonie Groth16 locale, un seul participant ("trusted_setup": "local-single-party").
+  Le nœud n'est qu'un pseudonyme (keccak du code, retrouvable parmi ~10 codes).

@@ -151,11 +151,69 @@ Documentation technique complète : `contracts/ZK_DESIGN.md`.
 - **Émission par tranches** (ex. 10 kg, ou agrégée par coopérative et par mois) pour limiter ce que révèle le montant de tokens : la limite 1 reste documentée.
 - **Séparation des clés** (secret du sel `ZK_PROVER_PRIVATE_KEY` distinct de l'operator) : inutile tant que tout reste sur Anvil avec ses comptes de test. À faire si la démo passait sur un réseau de test public (Polygon Amoy ou Arbitrum Sepolia).
 
-## Semaine 4 (prévu)
-- [ ] Démonstration du règlement on-chain pour la vidéo : preuve, transaction, tokens, vérification dans le dashboard.
-- [ ] Partie blockchain et ZK des slides, avec le tableau « ce qui est zero-knowledge et ce qui ne l'est pas ».
-- [ ] Préparer la réponse de défense sur la cérémonie locale (pourquoi elle suffit pour la démonstration, et sa limite).
-- [ ] Captures d'écran de sa partie ; relecture de ce journal.
+## Semaine 4 : démonstration, slides, défense (8 décembre, branche `hamrou`)
+
+### Prévu, et état
+- [x] Démonstration du règlement on-chain pour la vidéo : preuve, transaction, tokens, vérification (script `contracts/demo_onchain.py`, segment 5:00–6:15 de `livrables/script_video.md`).
+- [x] Partie blockchain et ZK des slides : slide 13 refaite (tableau « ce qui est zero-knowledge et ce qui ne l'est pas »), nouvelle slide 14 (règlement on-chain), slides des tests et du barème mises à jour.
+- [x] Réponse de défense sur la cérémonie locale (ci-dessous et dans les notes de la slide 13).
+- [x] Relecture de ce journal.
+- [ ] Enregistrer sa voix sur le segment 5:00–6:15 avec l'équipe.
+
+### Script de démonstration : `contracts/demo_onchain.py`
+Aucune modification du contrat, du circuit ni des fonctions des contrats d'interface : le script ne fait qu'appeler `prove_green_origin`, `settle_on_chain`, `verify_settlement_tx` et `verify_opening`, et raconte le résultat à l'écran.
+
+| Commande (dans Docker) | Ce qu'elle montre |
+|---|---|
+| `docker compose exec web python contracts/demo_onchain.py --latest` | Le dernier reçu écrit par l'agent : ce que contient la base (exécution, reçu, règlement, crédit carbone, aucun secret stocké), puis la vérification sur la chaîne, qui ne lit pas la base (7 contrôles), puis ce qui est ZK et ce qui ne l'est pas (les tokens publics redonnent les kWh verts) |
+| `... demo_onchain.py --tx 0x<tx_hash> --commitment 0x<commitment>` | La même vérification pour un reçu précis |
+| `... demo_onchain.py --full` | Toute la chaîne du Rôle 5 sans l'agent, sur une période nouvelle à chaque lancement : (1) preuve Groth16 ; (2) **fraude** : CO2 doublé avec la même preuve → `InvalidProof`, aucun token émis ; (3) règlement et tokens TSCO2 ; (4) vérification 7/7 ; (5) nouvel essai → même `tx_hash`, pas de double émission ; (6) ouverture sélective pour un auditeur (vraie valeur acceptée, valeur +1 kWh refusée) ; (7) green > quota refusé |
+| option `--json` | Rapport complet en JSON ; code de sortie 0 seulement si tout est vérifié |
+
+Pourquoi un script plutôt que `verify_tx.py` seul : `verify_tx.py` affiche un JSON brut, illisible dans une vidéo ; le script montre aussi la base, la fraude refusée et la limite ZK, en une commande.
+
+### Tests ajoutés (`contracts/test_zk_pipeline.py`, 16 → 19)
+- `test_demo_full_every_step_checks` (Anvil) : toutes les étapes de `--full` passent, la fraude est refusée par `InvalidProof` ; 12 kWh × 0,468 = 5 616 g de TSCO2 ; 7 contrôles.
+- `test_demo_receipt_unknown_tx_is_not_ok` (Anvil) : un `tx_hash` inconnu n'est jamais présenté comme vérifié.
+- `test_green_kwh_derivable_from_public_tokens` (sans chaîne) : 14 040 g publics ÷ 0,468 = 30 kWh (limite 1, chiffrée).
+
+### Résultats vérifiés (8 décembre, Docker de zéro)
+Installation neuve (`up -d --build`, base et Anvil vides), puis `run --rm simulate` : 33 600 paquets signés, 244 événements (42 + 202), agent n° 1 `COMPLETED` sur l'anomalie 37 (Feeder-TOZ-01), contrat déployé automatiquement à `0xe7f1725E…`.
+
+| Commande | Résultat |
+|---|---|
+| `demo_onchain.py --latest` | Exécution 1 `COMPLETED`, TOZ-001, créneau du 9 décembre 10 h–12 h UTC ; reçu au **bloc 139** ; règlement n° 1 `PENDING` ; crédit 30 kWh × 0,468 = **14,04 kg** ; aucun secret dans `public_inputs_json` ; **7 contrôles sur 7** ; 14 040 g de TSCO2 ; 30,000 kWh redéduits des tokens publics |
+| `demo_onchain.py --full` | Preuve en ~2 s dans le conteneur ; CO2 doublé → `InvalidProof()`, aucun token émis ; règlement 14 040 g ; 7/7 ; nouvel essai → même `tx_hash`, aucune double émission ; ouverture sélective OK (+1 kWh refusé) ; 121 kWh pour un quota de 120 refusé. Code de sortie 0 |
+| `python -m unittest contracts.test_zk_pipeline -v` | **19 tests, 0 échec** (Anvil séparé, port 18545) |
+| `.\contracts\forge.ps1 test` | **19 tests, 0 échec** (dont le fuzz de 512 essais) |
+
+Sorties complètes : `livrables/captures/role5_demo_latest.txt` et `role5_demo_full.txt`.
+
+**Trouvé en testant.** La première version du script multipliait le CO2 par 5. Le contrat refusait bien, mais avec `BoundViolated` : le CO2 gonflé dépassait la borne publique quota × facteur, contrôlée **avant** la preuve. C'est la défense en profondeur qui fonctionne, mais la vidéo doit montrer que c'est la **preuve** qui refuse. Avec un CO2 doublé (sous la borne), le refus vient bien de `InvalidProof`. Le script indique maintenant la raison exacte du refus, et le test exige `InvalidProof`.
+
+**Remarque pour l'équipe (Rôle 1).** Sur une machine où PostgreSQL est installé sous Windows (service `postgresql-x64-18`), le port 5432 est déjà pris et `docker compose up` s'arrête sur le service `db`. Contournement sans toucher au dépôt : un fichier d'override qui expose `db` sur un autre port (`ports: !override ["127.0.0.1:15432:5432"]`) ; les conteneurs, eux, utilisent `db:5432` et ne sont pas concernés.
+
+### Slides (`livrables/SolarSouk-STEG_Track7_slides.pptx` et `.pdf`, 19 → 20 slides)
+- **Slide 13** « Preuve ZK : ce qui est prouvé, ce qui ne l'est pas » : tableau Propriété / Statut / Pourquoi (green ≤ quota et montant de tokens **prouvés** ; kWh verts et sel **cachés** dans la preuve ; kWh verts **déductibles** sur la chaîne ; nœud, période, quota, facteur **publics** ; cérémonie locale = **limite**). La première version mélangeait « privé » et « prouvé » (une preuve n'est pas une donnée privée) et ne disait pas que les mesures du nœud n'entrent pas dans le circuit. Notes de l'orateur : phrase de soutenance et réponse sur la cérémonie.
+- **Slide 14 (nouvelle)** « Règlement on-chain : le contrat ne croit que la preuve » : les 3 contrôles avant émission, idempotence, 0 token pour une preuve falsifiée, nombre de tests du Rôle 5.
+- **Slide 17** (tests) : total et barre du Rôle 5 mis à jour. **Slide 18** (barème) : ligne Blockchain + ZK.
+- Les numéros de page sont des champs automatiques : rien à renuméroter à la main. Le script de la vidéo renvoie aux nouveaux numéros (17 et 18).
+
+### Pour la défense : questions probables et réponses courtes
+- **Pourquoi pas de cérémonie à plusieurs participants ? Est-ce suffisant ?**
+  La cérémonie ne touche pas au caractère zero-knowledge : la preuve ne révèle rien, quelle que soit la cérémonie. Elle protège la *validité* : celui qui a généré les clés pourrait en théorie garder le « déchet toxique » et forger une preuve. Ici, une seule personne a lancé `build.sh`, donc il faut lui faire confiance. Pour la démo, c'est suffisant : Anvil est local, les tokens n'ont aucune valeur, et l'operator qui soumet les règlements est déjà le seul acteur de confiance. Et même avec une cérémonie compromise, le contrat borne les tokens (CO2 ≤ quota × facteur). En production : phase 1 avec un fichier *Powers of Tau* public, phase 2 avec `snarkjs zkey contribute` par la STEG, chaque coopérative et l'auditeur. Un seul participant honnête suffit. C'est documenté (`"trusted_setup": "local-single-party"`, `ZK_DESIGN.md` §4).
+- **Votre preuve est-elle vraiment zero-knowledge ?**
+  La preuve oui ; le système non pour une valeur : les tokens publics (14 040 g) redonnent 30 kWh verts. C'est inévitable avec un token public proportionnel ; pistes : émission agrégée par coopérative et par mois, ou par tranches.
+- **Que se passe-t-il si quelqu'un gonfle le CO2 ?**
+  Deux barrières. Au-delà de quota × facteur, le contrat refuse avant même la preuve (`BoundViolated`). En dessous, le CO2 reste un signal public de la preuve : le changer l'invalide, le contrat répond `InvalidProof` et n'émet rien. Montré en direct par `demo_onchain.py --full` (CO2 doublé), et testé (7 signaux, preuve altérée, fuzz de 512 essais).
+- **Et si l'agent rejoue le règlement ?**
+  Le sel est dérivé d'une clé, donc le commitment est le même : le client voit la période déjà réglée et renvoie le `tx_hash` d'origine, sans nouvelle transaction. Avec une autre valeur pour la même période : `PeriodAlreadySettled`.
+- **Comment le dashboard sait-il qu'un reçu est vrai ?**
+  `verify_tx.py` ne lit pas la base : il relit la transaction, décode la preuve depuis ses données d'appel et la fait revérifier par le vérificateur du contrat (appel en lecture, sans Node). 7 contrôles, dont le commitment comparé à celui de la base.
+- **Pourquoi Groth16 et pas PLONK ou un STARK ?**
+  Preuve la plus petite (3 points) et vérification la moins chère on-chain (un appel de pairing), outillage simple (circom + snarkjs) avec un vérificateur Solidity généré. Son défaut est justement la cérémonie propre au circuit, que PLONK (cérémonie universelle) éviterait.
+- **Pourquoi Poseidon dans le circuit ?**
+  Quelques centaines de contraintes contre ~150 000 pour keccak ; le contrat ne recalcule jamais Poseidon, il reçoit le commitment comme signal public garanti par la preuve.
 
 ## À faire une fois, après récupération de la branche du Rôle 5
 - Lancer `.\contracts\zk\zk.ps1 npm ci` depuis la racine du dépôt, avec Docker Desktop démarré. Cette commande installe snarkjs dans `contracts/zk/node_modules`. Sans elle, `prove_green_origin` échoue avec `ZKProverUnavailable`.
